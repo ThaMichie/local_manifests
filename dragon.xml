@@ -29,7 +29,7 @@
   <project path="device/nvidia/tegra-common" name="android_device_nvidia_tegra-common" remote="dragon"
            revision="f657a97f249916ba886adc8c856f91b0e7d4f7c7" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="device/nvidia/t210-common" name="android_device_nvidia_t210-common" remote="dragon"
-           revision="ea3a46c3d6583e269a7330dc96edebc1802fb4ce" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="8abf929df0250e894495d7c94ec63f0660301731" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="hardware/linaro/libpm" name="android_hardware_linaro_libpm" remote="dragon"
            revision="c7b7e60d1fd0ee510c015e893fac9c74d4508175" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/mesa" name="android_external_mesa" remote="dragon"
