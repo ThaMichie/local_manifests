@@ -30,6 +30,8 @@
            revision="4dffa94dc0f191ee32ef0ecf7dcaea24ccaf861c" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/drm_hwcomposer-upstream" name="android_external_drm_hwcomposer-upstream" remote="dragon"
            revision="dc0e499bd85eac9a70fc65f9286acccd1ec4d040" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+  <project path="hardware/intel/sensors-iio" name="android_hardware_intel_sensors-iio" remote="dragon"
+           revision="6068cc447fdf708e82208c0c7a3fb41b461121c1" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg_codec2" name="android_external_ffmpeg_codec2" remote="dragon"
            revision="d27b20c80dde35d1e62f627e86bc047bc00877cf" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg" name="android_external_ffmpeg" remote="dragon"
