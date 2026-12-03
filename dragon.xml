@@ -13,7 +13,7 @@
 
   <!-- The device -->
   <project path="device/google/dragon" name="android_device_google_dragon" remote="dragon"
-           revision="4d378af9068eae8efed54945d56b11d8960368c0" upstream="lineage-24.0" />
+           revision="7c74c29a67f92395391e2a4f73b0d90a325c9b04" upstream="lineage-24.0" />
 
   <!-- Forks of LineageOS repositories, with the Pixel C changes -->
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/kernel" name="android_kernel_nvidia_kernel" remote="dragon"
@@ -34,4 +34,7 @@
            revision="d27b20c80dde35d1e62f627e86bc047bc00877cf" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg" name="android_external_ffmpeg" remote="dragon"
            revision="990a1dddc9f27bd4e6d94e51f768f5fbaf6a7b08" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+  <remove-project name="LineageOS/android_system_sepolicy" />
+  <project path="system/sepolicy" name="android_system_sepolicy" remote="dragon"
+           revision="8eccdbcb4dc0cfa25da8400f81736c57abcbccd7" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
 </manifest>
