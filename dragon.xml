@@ -25,7 +25,7 @@
   <project path="device/nvidia/foster" name="android_device_nvidia_foster" remote="dragon"
            revision="a05beaf8e3cafd7d4a3497137ffdccb38137b214" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="device/nvidia/sepolicy" name="android_device_nvidia_sepolicy" remote="dragon"
-           revision="8f7baa2974e7e85625c0f403d26f71c73ebf0eb9" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="553fee93e75b5aef2a10d3ad782d74c3892c21b3" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="device/nvidia/tegra-common" name="android_device_nvidia_tegra-common" remote="dragon"
            revision="f657a97f249916ba886adc8c856f91b0e7d4f7c7" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="device/nvidia/t210-common" name="android_device_nvidia_t210-common" remote="dragon"
