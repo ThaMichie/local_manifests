@@ -39,7 +39,7 @@
   <project path="hardware/intel/sensors-iio" name="android_hardware_intel_sensors-iio" remote="dragon"
            revision="7f332177e5a1913b374c6f944fd5d8d91fa0cd8d" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg_codec2" name="android_external_ffmpeg_codec2" remote="dragon"
-           revision="94e3b8bd54bace93dca6e88eb41db6978d4e384d" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="a9ed975930f4225d27db3453116a06a21076d822" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg" name="android_external_ffmpeg" remote="dragon"
            revision="990a1dddc9f27bd4e6d94e51f768f5fbaf6a7b08" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/envideo" name="Envideo" remote="dragon"
