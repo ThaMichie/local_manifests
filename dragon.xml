@@ -13,7 +13,7 @@
 
   <!-- The device -->
   <project path="device/google/dragon" name="android_device_google_dragon" remote="dragon"
-           revision="ab5719b54bd7e7a149aa069c0ec58024bab5f0ff" upstream="lineage-24.0" />
+           revision="0b49ba1d8e89060bac01f2dcef162b0b6b96611d" upstream="lineage-24.0" />
 
   <!-- Forks of LineageOS repositories, with the Pixel C changes -->
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/kernel" name="android_kernel_nvidia_kernel" remote="dragon"
