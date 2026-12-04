@@ -41,7 +41,7 @@
   <project path="external/ffmpeg_codec2" name="android_external_ffmpeg_codec2" remote="dragon"
            revision="a9ed975930f4225d27db3453116a06a21076d822" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg" name="android_external_ffmpeg" remote="dragon"
-           revision="990a1dddc9f27bd4e6d94e51f768f5fbaf6a7b08" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="e33d2a35cbff02663ee046bab9f201f48dd63ad3" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
   <project path="external/envideo" name="Envideo" remote="dragon"
            revision="464996813c4d5e166767c316bcf5dab1b1e15d71" upstream="master-dragon" dest-branch="master" />
   <remove-project name="LineageOS/android_system_sepolicy" />
