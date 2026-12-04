@@ -23,7 +23,7 @@
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/t21x-devicetrees" name="android_hardware_nvidia_t21x_lineage" remote="dragon"
            revision="1ebb3570a13d2093e61c638f342159a3c5d4c849" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="device/nvidia/foster" name="android_device_nvidia_foster" remote="dragon"
-           revision="d3a0eabe10e94dc5b36546b544948b43f6300ed5" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="30f41c9ceb8359a009d84f31745a8ef7ebf8018f" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="device/nvidia/sepolicy" name="android_device_nvidia_sepolicy" remote="dragon"
            revision="8f7baa2974e7e85625c0f403d26f71c73ebf0eb9" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="device/nvidia/tegra-common" name="android_device_nvidia_tegra-common" remote="dragon"
