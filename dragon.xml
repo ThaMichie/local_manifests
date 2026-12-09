@@ -13,7 +13,7 @@
 
   <!-- The device -->
   <project path="device/google/dragon" name="android_device_google_dragon" remote="dragon"
-           revision="4ff3362ed42670a8859618a27f290a71f34dd6ad" upstream="lineage-24.0" />
+           revision="3d66ca1a6fa118afaa9e13119feb0e0e7f8cc61d" upstream="lineage-24.0" />
   <project path="vendor/google/dragon" name="proprietary_vendor_google_dragon" remote="dragon"
            revision="a45e3c39277d17a95798f646ec67d36922b8cf76" upstream="lineage-24.0" />
 
