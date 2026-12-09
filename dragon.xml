@@ -48,6 +48,9 @@
            revision="e33d2a35cbff02663ee046bab9f201f48dd63ad3" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
   <project path="external/envideo" name="Envideo" remote="dragon"
            revision="6404e572ab737a1058d4d6396197d883defc805f" upstream="master-dragon-20261204" dest-branch="master" />
+  <!-- envideo builds against NVIDIA's SDK headers (its submodule, at envideo's pin) -->
+  <project path="external/envideo/src/nvidia/open-gpu-kernel-modules" name="NVIDIA/open-gpu-kernel-modules" remote="github"
+           revision="61dcc93722ecb418bb5f2e00923f05b4b8051dd1" upstream="main" clone-depth="1" />
   <remove-project name="LineageOS/android_system_sepolicy" />
   <project path="system/sepolicy" name="android_system_sepolicy" remote="dragon"
            revision="8eccdbcb4dc0cfa25da8400f81736c57abcbccd7" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
