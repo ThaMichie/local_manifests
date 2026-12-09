@@ -41,7 +41,7 @@
   <project path="hardware/intel/sensors-iio" name="android_hardware_intel_sensors-iio" remote="dragon"
            revision="7f332177e5a1913b374c6f944fd5d8d91fa0cd8d" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/minigbm-upstream" name="android_external_minigbm-upstream" remote="dragon"
-           revision="4d45bc4d4cf9648f1d566f5dc4be8819b697c64b" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
+           revision="b2ee0130648a6f08e04c05c5d85fb3009f429b0a" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg_codec2" name="android_external_ffmpeg_codec2" remote="dragon"
            revision="a9ed975930f4225d27db3453116a06a21076d822" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg" name="android_external_ffmpeg" remote="dragon"
