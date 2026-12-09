@@ -54,6 +54,9 @@
   <!-- Cameras: upstream libcamera with the Pixel C's patches and its Soong build -->
   <project path="external/libcamera-upstream" name="libcamera" remote="dragon"
            revision="e5c281b86b84ddb1189267322ad54074fd7c0845" upstream="master-dragon" dest-branch="master" />
+  <remove-project name="platform/external/libyaml" />
+  <project path="external/libyaml" name="android_external_libyaml" remote="dragon"
+           revision="c95baaa373a9d29b4e4c50ed977905f880d16d04" upstream="lineage-24.0-dragon" />
   <remove-project name="LineageOS/android_system_sepolicy" />
   <project path="system/sepolicy" name="android_system_sepolicy" remote="dragon"
            revision="8eccdbcb4dc0cfa25da8400f81736c57abcbccd7" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
