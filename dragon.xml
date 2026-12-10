@@ -13,9 +13,9 @@
 
   <!-- The device -->
   <project path="device/google/dragon" name="android_device_google_dragon" remote="dragon"
-           revision="3d66ca1a6fa118afaa9e13119feb0e0e7f8cc61d" upstream="lineage-24.0" />
+           revision="a642b90c7c54b7dd946634d1e4f8d7a16a2382ea" upstream="lineage-24.0" />
   <project path="vendor/google/dragon" name="proprietary_vendor_google_dragon" remote="dragon"
-           revision="a45e3c39277d17a95798f646ec67d36922b8cf76" upstream="lineage-24.0" />
+           revision="227d4b38da648383c99167906c0a0796c8ed4b65" upstream="lineage-24.0" />
 
   <!-- Forks of LineageOS repositories, with the Pixel C changes -->
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/kernel" name="android_kernel_nvidia_kernel" remote="dragon"
@@ -23,7 +23,7 @@
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/tegra" name="android_kernel_nvidia_tegra-build" remote="dragon"
            revision="867b900ce8ad67cab1c0e1e6d32b5af1abaa9611" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/t21x-devicetrees" name="android_hardware_nvidia_t21x_lineage" remote="dragon"
-           revision="1ebb3570a13d2093e61c638f342159a3c5d4c849" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="390795f9b484675338a522cb8333df3caa6ef992" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="device/nvidia/foster" name="android_device_nvidia_foster" remote="dragon"
            revision="7b5ca47e106dd66fe1e6a7e6d6ece6069259843a" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
   <project path="device/nvidia/sepolicy" name="android_device_nvidia_sepolicy" remote="dragon"
@@ -35,7 +35,7 @@
   <project path="hardware/linaro/libpm" name="android_hardware_linaro_libpm" remote="dragon"
            revision="c7b7e60d1fd0ee510c015e893fac9c74d4508175" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/mesa" name="android_external_mesa" remote="dragon"
-           revision="4616a37f2adf3512ce4f096b810d3f229bbb754e" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
+           revision="d9f7aaa47276c2542450d7dbf7f7517f84bcdb49" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
   <project path="external/drm_hwcomposer-upstream" name="android_external_drm_hwcomposer-upstream" remote="dragon"
            revision="dc0e499bd85eac9a70fc65f9286acccd1ec4d040" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="hardware/intel/sensors-iio" name="android_hardware_intel_sensors-iio" remote="dragon"
