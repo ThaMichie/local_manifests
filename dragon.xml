@@ -33,7 +33,7 @@
   <project path="device/nvidia/t210-common" name="android_device_nvidia_t210-common" remote="dragon"
            revision="07369c1a3c78c2439ff069cba24afa16a5dd2453" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="hardware/linaro/libpm" name="android_hardware_linaro_libpm" remote="dragon"
-           revision="c7b7e60d1fd0ee510c015e893fac9c74d4508175" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="b3108b23767f122ea814285ba1ba2e18ff830111" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/mesa" name="android_external_mesa" remote="dragon"
            revision="d9f7aaa47276c2542450d7dbf7f7517f84bcdb49" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
   <project path="external/drm_hwcomposer-upstream" name="android_external_drm_hwcomposer-upstream" remote="dragon"
