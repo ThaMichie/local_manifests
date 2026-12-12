@@ -35,7 +35,7 @@
   <project path="hardware/linaro/libpm" name="android_hardware_linaro_libpm" remote="dragon"
            revision="b3108b23767f122ea814285ba1ba2e18ff830111" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/mesa" name="android_external_mesa" remote="dragon"
-           revision="d9f7aaa47276c2542450d7dbf7f7517f84bcdb49" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
+           revision="56eca898a0782afcef0a2cb3dcf9aa116692949a" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/drm_hwcomposer-upstream" name="android_external_drm_hwcomposer-upstream" remote="dragon"
            revision="dc0e499bd85eac9a70fc65f9286acccd1ec4d040" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="hardware/intel/sensors-iio" name="android_hardware_intel_sensors-iio" remote="dragon"
