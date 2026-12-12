@@ -47,7 +47,7 @@
   <project path="external/ffmpeg" name="android_external_ffmpeg" remote="dragon"
            revision="464a9806ee1ca952375d42aead0d802538f2aa13" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/envideo" name="Envideo" remote="dragon"
-           revision="6404e572ab737a1058d4d6396197d883defc805f" upstream="master-dragon-20261204" dest-branch="master" />
+           revision="f4453372617821e87d368185686ed36b07f80dad" upstream="master-dragon" />
   <!-- envideo builds against NVIDIA's SDK headers (at the revision the release build used) -->
   <project path="external/envideo/src/nvidia/open-gpu-kernel-modules" name="NVIDIA/open-gpu-kernel-modules" remote="github"
            revision="61dcc93722ecb418bb5f2e00923f05b4b8051dd1" upstream="main" clone-depth="1" />
