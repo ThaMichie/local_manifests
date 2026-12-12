@@ -37,7 +37,7 @@
   <project path="external/mesa" name="android_external_mesa" remote="dragon"
            revision="56eca898a0782afcef0a2cb3dcf9aa116692949a" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/drm_hwcomposer-upstream" name="android_external_drm_hwcomposer-upstream" remote="dragon"
-           revision="dc0e499bd85eac9a70fc65f9286acccd1ec4d040" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="fde92cdcda0bc87b8d60c95f37948757004d8a53" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="hardware/intel/sensors-iio" name="android_hardware_intel_sensors-iio" remote="dragon"
            revision="7f332177e5a1913b374c6f944fd5d8d91fa0cd8d" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/minigbm-upstream" name="android_external_minigbm-upstream" remote="dragon"
