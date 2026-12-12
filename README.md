@@ -15,5 +15,9 @@ source build/envsetup.sh && breakfast dragon && mka bacon
 manifest names). Proprietary files: `device/google/dragon/extract-files.py` with
 Google's ryu-opm8.190605.005 factory image.
 
-Developed in the [tegra-x1-lineage](https://github.com/ThaMichie/tegra-x1-lineage)
-project.
+Developed in the tegra-x1-lineage project, whose work repository is not public:
+everything a build needs is in the repositories this manifest pins.
+
+## Bases
+
+- `kernel/platform/kernel-6.18/vendor/nvidia/kernel`: Based on LineageOS lineage-24.0_6.18 at 968430b09ef7 ("Update Lineage tegra symbols", 2026-12-03). LineageOS has since re-cut that branch; the move to its new history is planned for a later build.
