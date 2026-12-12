@@ -19,7 +19,7 @@
 
   <!-- Forks of LineageOS repositories, with the Pixel C changes -->
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/kernel" name="android_kernel_nvidia_kernel" remote="dragon"
-           revision="a81615c30b96ce8a7021df0e683296c6feded1bd" upstream="lineage-24.0_6.18-dragon-20261204-2" dest-branch="lineage-24.0_6.18" />
+           revision="90a57643d6e708c66409603e5729ab0a2b0509e4" upstream="lineage-24.0_6.18-dragon" dest-branch="lineage-24.0_6.18" />
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/tegra" name="android_kernel_nvidia_tegra-build" remote="dragon"
            revision="867b900ce8ad67cab1c0e1e6d32b5af1abaa9611" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/t21x-devicetrees" name="android_hardware_nvidia_t21x_lineage" remote="dragon"
@@ -48,7 +48,7 @@
            revision="e33d2a35cbff02663ee046bab9f201f48dd63ad3" upstream="lineage-24.0-dragon-20261204" dest-branch="lineage-24.0" />
   <project path="external/envideo" name="Envideo" remote="dragon"
            revision="6404e572ab737a1058d4d6396197d883defc805f" upstream="master-dragon-20261204" dest-branch="master" />
-  <!-- envideo builds against NVIDIA's SDK headers (its submodule, at envideo's pin) -->
+  <!-- envideo builds against NVIDIA's SDK headers (at the revision the release build used) -->
   <project path="external/envideo/src/nvidia/open-gpu-kernel-modules" name="NVIDIA/open-gpu-kernel-modules" remote="github"
            revision="61dcc93722ecb418bb5f2e00923f05b4b8051dd1" upstream="main" clone-depth="1" />
   <!-- Cameras: upstream libcamera with the Pixel C's patches and its Soong build -->
