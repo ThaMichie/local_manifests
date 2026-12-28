@@ -37,7 +37,7 @@
   <project path="external/minigbm-upstream" name="android_external_minigbm-upstream" remote="dragon"
            revision="7b0d9af27cbb3fde84bad7eb4f60c8955efcdda6" upstream="lineage-24.0-dragon-20261228" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg_codec2" name="android_external_ffmpeg_codec2" remote="dragon"
-           revision="a401649e9d2ea423c01ecac0cbccd86edfb90b97" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="bab677553ee35ad1296c87b7d5d146bd2db9d5fd" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg" name="android_external_ffmpeg" remote="dragon"
            revision="464a9806ee1ca952375d42aead0d802538f2aa13" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/envideo" name="Envideo" remote="dragon"
