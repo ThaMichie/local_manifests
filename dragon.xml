@@ -23,7 +23,7 @@
   <project path="device/nvidia/sepolicy" name="android_device_nvidia_sepolicy" remote="dragon"
            revision="7151f8717a4c2f9e7c7ad6adaa5659843dc130bc" upstream="lineage-24.0-dragon-20261228" dest-branch="lineage-24.0" />
   <project path="device/nvidia/tegra-common" name="android_device_nvidia_tegra-common" remote="dragon"
-           revision="3fe74ada54f2caa285f343b31b4d23e27bb6285c" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="73d5cf99c4e2cef2a421329c97292bfc502e9414" upstream="lineage-24.0-dragon-20261228" dest-branch="lineage-24.0" />
   <project path="device/nvidia/t210-common" name="android_device_nvidia_t210-common" remote="dragon"
            revision="07369c1a3c78c2439ff069cba24afa16a5dd2453" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="hardware/linaro/libpm" name="android_hardware_linaro_libpm" remote="dragon"
