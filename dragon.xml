@@ -13,7 +13,7 @@
 
   <!-- Forks of LineageOS repositories, with the Pixel C changes -->
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/kernel" name="android_kernel_nvidia_kernel" remote="dragon"
-           revision="90a57643d6e708c66409603e5729ab0a2b0509e4" upstream="lineage-24.0_6.18-dragon" dest-branch="lineage-24.0_6.18" />
+           revision="cbe5ff429e901d7375dc0158f76521b5a441e74f" upstream="lineage-24.0_6.18-dragon-20261228" dest-branch="lineage-24.0_6.18" />
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/tegra" name="android_kernel_nvidia_tegra-build" remote="dragon"
            revision="d698a79bdf021e086c8fcc2f5e465f250a831b26" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/t21x-devicetrees" name="android_hardware_nvidia_t21x_lineage" remote="dragon"
