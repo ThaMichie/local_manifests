@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 10:00:00 +0100
+Subject: [PATCH] mainline/common: media-c2-hal_ffmpeg: Add the HEVC encoder
+
+List c2.ffmpeg.hevc.encoder, the Tegra X1's NVENC through FFmpeg's
+hevc_envideo, in the FFmpeg Codec2 service's codec list. Through this
+service one encoder session coded 1280x720 at 110 fps, 1920x1080 at
+46 fps and 3840x2160 at 15.7 fps, and the CTS CodecEncoderTest cases
+for HEVC passed. The performance points are declared below the measured
+rates, as for the H.264 encoder; none is declared for 3840x2160. CBR
+stays within 1 % of the target; VBR runs 3 to 24 % over it, and the
+lowest listed bitrate is not held at 640x360. Constant quality is not
+declared.
+
+Change-Id: I18a38d0110ed5914a805c3d3a614220ef1cbc1c5
+Signed-off-by: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+---
+ .../media_codecs_ffmpeg_c2.xml                    | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+index bd1d3d9..6004814 100644
+--- a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
++++ b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+@@ -133,5 +133,20 @@
+             <Limit name="performance-point-1920x1080" value="24" />
+             <Feature name="bitrate-modes" value="VBR,CBR" />
+         </MediaCodec>
++        <!-- NVENC HEVC (Tegra X1) through FFmpeg hevc_envideo, Main profile. Measured on the tablet
++             through this service: 1280x720 110 fps, 1920x1080 46 fps, 3840x2160 15.7 fps; CBR within
++             1 % of the target, VBR 3 to 24 % over it, and at 256 kbit/s (640x360) 652 kbit/s.
++             Constant quality is not declared. blocks-per-second: 3840x2160 at 15 fps (32400 x 15). -->
++        <MediaCodec name="c2.ffmpeg.hevc.encoder"   type="video/hevc">
++            <Limit name="size" min="96x96" max="4096x4096" />
++            <Limit name="block-count" range="1-36864" />
++            <Limit name="alignment" value="2x2" />
++            <Limit name="block-size" value="16x16" />
++            <Limit name="blocks-per-second" range="1-486000" />
++            <Limit name="bitrate" range="256000-20000000" />
++            <Limit name="performance-point-1280x720" value="60" />
++            <Limit name="performance-point-1920x1080" value="30" />
++            <Feature name="bitrate-modes" value="VBR,CBR" />
++        </MediaCodec>
+     </Encoders>
+ </MediaCodecs>

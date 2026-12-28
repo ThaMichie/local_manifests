@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:18:53 +0100
+Subject: [PATCH] core: let a board leave boot and recovery out of vbmeta
+
+A board whose bootloader checks the boot and recovery images its own way
+(the Pixel C's depthcharge, with vboot FITs) can still use AVB for its other
+partitions: with BOARD_AVB_VBMETA_SKIP_BOOT_IMAGES := true, vbmeta neither
+includes nor chains boot or recovery, at build time and in the target files.
+Without it, avbtool fails on a boot image that has no AVB footer.
+From the tegra-x1-lineage project (lineage/apply.sh).
+
+Change-Id: I018f5cf35d5494c4b60b2dff37b4f4cd6fa18e68
+---
+ core/Makefile                                 | 10 ++++++++++
+ tools/releasetools/add_img_to_target_files.py |  4 ++++
+ 2 files changed, 14 insertions(+)
+
+diff --git a/core/Makefile b/core/Makefile
+index 65c45cb835..3627a75f80 100644
+--- a/core/Makefile
++++ b/core/Makefile
+@@ -5092,9 +5092,14 @@ INTERNAL_AVB_MAKE_VBMETA_IMAGE_ARGS += \
+     --chain_partition $(part):$($(_rollback_index_location)):$(AVB_CHAIN_KEY_DIR)/$(part).avbpubkey
+ endef
+ 
++# BOARD_AVB_VBMETA_SKIP_BOOT_IMAGES: the board's boot and recovery images are not AVB
++# images (its bootloader checks them another way), so vbmeta neither includes nor
++# chains them
++ifneq ($(BOARD_AVB_VBMETA_SKIP_BOOT_IMAGES),true)
+ ifdef INSTALLED_BOOTIMAGE_TARGET
+ $(eval $(call check-and-set-avb-args,boot))
+ endif
++endif
+ 
+ ifdef INSTALLED_INIT_BOOT_IMAGE_TARGET
+ $(eval $(call check-and-set-avb-args,init_boot))
+@@ -5148,9 +5153,11 @@ ifdef INSTALLED_PVMFWIMAGE_TARGET
+ $(eval $(call check-and-set-avb-args,pvmfw))
+ endif
+ 
++ifneq ($(BOARD_AVB_VBMETA_SKIP_BOOT_IMAGES),true)
+ ifdef INSTALLED_RECOVERYIMAGE_TARGET
+ $(eval $(call check-and-set-avb-args,recovery))
+ endif
++endif
+ 
+ # Not using INSTALLED_VBMETA_SYSTEMIMAGE_TARGET as it won't be set yet.
+ ifdef BOARD_AVB_VBMETA_SYSTEM
+@@ -6190,6 +6197,9 @@ ifeq ($(BUILDING_VBMETA_IMAGE),true)
+ 	$(hide) echo "avb_building_vbmeta_image=true" >> $@
+ endif # BUILDING_VBMETA_IMAGE
+ 	$(hide) echo "avb_enable=true" >> $@
++ifeq ($(BOARD_AVB_VBMETA_SKIP_BOOT_IMAGES),true)
++	$(hide) echo "avb_vbmeta_skip_boot_images=true" >> $@
++endif
+ 	$(hide) echo "avb_vbmeta_key_path=$(BOARD_AVB_KEY_PATH)" >> $@
+ 	$(hide) echo "avb_vbmeta_algorithm=$(BOARD_AVB_ALGORITHM)" >> $@
+ 	$(hide) echo "avb_vbmeta_args=$(BOARD_AVB_MAKE_VBMETA_IMAGE_ARGS)" >> $@
+diff --git a/tools/releasetools/add_img_to_target_files.py b/tools/releasetools/add_img_to_target_files.py
+index a52a163bf6..c24462fc72 100644
+--- a/tools/releasetools/add_img_to_target_files.py
++++ b/tools/releasetools/add_img_to_target_files.py
+@@ -1130,6 +1130,10 @@ def AddImagesToTargetFiles(filename):
+     # chained VBMeta image plus the chained VBMeta images themselves.
+     # Currently avb_custom_partitions are all chained to VBMeta image.
+     vbmeta_partitions = common.AVB_PARTITIONS[:] + tuple(avb_custom_partitions)
++    # BOARD_AVB_VBMETA_SKIP_BOOT_IMAGES: boot is not an AVB image on this board
++    # (recovery is already left out on non-A/B targets, common.GetAvbPartitionArg)
++    if OPTIONS.info_dict.get("avb_vbmeta_skip_boot_images") == "true":
++      vbmeta_partitions = tuple(p for p in vbmeta_partitions if p != "boot")
+ 
+     vbmeta_system = OPTIONS.info_dict.get("avb_vbmeta_system", "").strip()
+     if vbmeta_system and set(vbmeta_system.split()).intersection(partitions):

@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sun, 6 Dec 2026 16:30:00 +0100
+Subject: [PATCH] mainline/common: media-c2-hal_ffmpeg: H.264 encoder
+ performance points and minimum bitrate
+
+Declare 1280x720 at 60 fps and 1920x1080 at 30 fps for
+c2.ffmpeg.h264.encoder, from what one encoder session sustained on the
+device through the CPU input path (the slower of the two): 96 fps at
+1280x720 and 45.7 fps at 2048x1080, CBR 8 Mbit/s. The VIC zero-copy path
+reached 123 and 58.6 fps. 1920x1080 at 60 fps is not declared: neither
+path reaches it.
+
+The bitrate range starts at 4096 bit/s, the lowest the component takes
+(it raises anything lower to that); the list said 1.
+
+Change-Id: I7e1c3a5f9b2d4086ce8a0b2d4f6a8c1e3b5d7f92
+---
+ optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+index 3694dd0..2c905be 100644
+--- a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
++++ b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+@@ -112,8 +112,10 @@
+             <Limit name="alignment" value="2x2" />
+             <Limit name="block-size" value="16x16" />
+             <Limit name="blocks-per-second" range="1-583200" />
+-            <Limit name="bitrate" range="1-20000000" />
++            <Limit name="bitrate" range="4096-20000000" />
+             <Limit name="quality" range="0-100" default="80" />
++            <Limit name="performance-point-1280x720" value="60" />
++            <Limit name="performance-point-1920x1080" value="30" />
+             <Feature name="bitrate-modes" value="VBR,CBR,CQ" />
+         </MediaCodec>
+     </Encoders>

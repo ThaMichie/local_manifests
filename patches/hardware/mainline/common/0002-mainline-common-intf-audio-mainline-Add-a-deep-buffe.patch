@@ -1,0 +1,602 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 17:10:38 +0100
+Subject: [PATCH] mainline/common: intf/audio/mainline: Add a deep buffer
+ output
+
+Media played through the primary output wakes the CPU once per
+latency_ms burst, or once per fast_latency_ms burst when the primary
+output is FAST: with 10 ms, about a hundred DMA interrupts and mixer
+wake-ups per second for the whole length of a song, screen off included.
+
+Add the deep buffer output current Android devices use for media. The
+second PCM comes from the UCM profile, the standard way: the "Play
+Music" modifier (SND_USE_CASE_MOD_PLAY_MUSIC) with a PlaybackPCM of its
+own, for the devices it supports. With deep_buffer_latency_ms set, those
+device ports get a "deep buffer output" mix port (DEEP_BUFFER) with that
+latency. Its streams play to the modifier's PCM through
+Endpoint::DeepBufferView() and enable the modifier on top of the device;
+the routing controller counts modifiers like devices. A modifier PCM that
+can't be probed is dropped and the device keeps only the primary output.
+
+Off by default. The framework sends media to it with
+audio.deep_buffer.media=true.
+
+Change-Id: I2f696d1d3c8278ed583d793a1c0ae3434117196c
+Signed-off-by: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+---
+ interfaces/audio/mainline/ModuleMainline.cpp  |  4 ++
+ interfaces/audio/mainline/ModuleMainline.h    |  1 +
+ interfaces/audio/mainline/Properties.cpp      |  6 ++-
+ interfaces/audio/mainline/Properties.h        |  6 +++
+ interfaces/audio/mainline/README.md           | 10 ++++
+ .../mainline/routing/ConfigurationBuilder.cpp | 18 +++++++
+ .../mainline/routing/ConfigurationBuilder.h   |  1 +
+ .../mainline/routing/DeviceInventory.cpp      | 47 ++++++++++++++++++
+ .../audio/mainline/routing/DeviceInventory.h  |  3 ++
+ interfaces/audio/mainline/routing/Endpoint.h  | 23 +++++++++
+ .../mainline/routing/RoutingController.cpp    | 49 +++++++++++++++----
+ .../mainline/routing/RoutingController.h      |  1 +
+ .../audio/mainline/stream/StreamMainline.cpp  | 12 ++++-
+ .../audio/mainline/stream/StreamMainline.h    |  3 ++
+ interfaces/audio/mainline/ucm/UcmManager.cpp  | 35 +++++++++++++
+ interfaces/audio/mainline/ucm/UcmManager.h    | 16 ++++++
+ 16 files changed, 223 insertions(+), 12 deletions(-)
+
+diff --git a/interfaces/audio/mainline/ModuleMainline.cpp b/interfaces/audio/mainline/ModuleMainline.cpp
+index 72428bf..87c2df5 100644
+--- a/interfaces/audio/mainline/ModuleMainline.cpp
++++ b/interfaces/audio/mainline/ModuleMainline.cpp
+@@ -110,6 +110,7 @@ ModuleMainline::ModuleMainline(std::unique_ptr<Configuration>&& config,
+       pcm_arbiter_(std::make_shared<routing::PcmArbiter>()),
+       mic_muted_(std::make_shared<std::atomic<bool>>(false)),
+       fast_output_port_id_(FindFastOutputPort()),
++      deep_buffer_output_port_id_(FindMixPort(routing::kDeepBufferOutputMixPort)),
+       hbr_failures_(std::make_shared<passthrough::HbrFailures>()),
+       hdmi_control_factory_(MakeHdmiControlFactory(inventory_, hbr_failures_)),
+       forced_passthrough_formats_(ParseFormatList(properties.hdmi_passthrough_formats)),
+@@ -304,6 +305,9 @@ int32_t ModuleMainline::getNominalLatencyMs(const AudioPortConfig& port_config)
+     if (fast_output_port_id_ != 0 && port_config.portId == fast_output_port_id_) {
+         return properties_.fast_latency_ms;
+     }
++    if (deep_buffer_output_port_id_ != 0 && port_config.portId == deep_buffer_output_port_id_) {
++        return properties_.deep_buffer_latency_ms;
++    }
+     return properties_.latency_ms;
+ }
+ 
+diff --git a/interfaces/audio/mainline/ModuleMainline.h b/interfaces/audio/mainline/ModuleMainline.h
+index 49a9f63..97394f5 100644
+--- a/interfaces/audio/mainline/ModuleMainline.h
++++ b/interfaces/audio/mainline/ModuleMainline.h
+@@ -104,6 +104,7 @@ class ModuleMainline final : public Module {
+     const std::shared_ptr<routing::PcmArbiter> pcm_arbiter_;
+     const std::shared_ptr<std::atomic<bool>> mic_muted_;
+     const int32_t fast_output_port_id_;
++    const int32_t deep_buffer_output_port_id_;
+     // HDMI heads that failed high bit rate, shared with the streams.
+     const std::shared_ptr<passthrough::HbrFailures> hbr_failures_;
+     const passthrough::HdmiControlFactory hdmi_control_factory_;
+diff --git a/interfaces/audio/mainline/Properties.cpp b/interfaces/audio/mainline/Properties.cpp
+index dfeaba7..793c804 100644
+--- a/interfaces/audio/mainline/Properties.cpp
++++ b/interfaces/audio/mainline/Properties.cpp
+@@ -74,6 +74,9 @@ Properties Properties::Load() {
+     if (const int fast = GetIntProperty(Key("fast_latency_ms"), props.fast_latency_ms); fast > 0) {
+         props.fast_latency_ms = std::min(fast, 500);
+     }
++    if (const int deep = GetIntProperty(Key("deep_buffer_latency_ms"), 0); deep > 0) {
++        props.deep_buffer_latency_ms = std::clamp(deep, 20, 500);
++    }
+     props.multichannel = GetBoolProperty(Key("multichannel"), props.multichannel);
+     props.hdmi_passthrough = GetBoolProperty(Key("hdmi.passthrough"), props.hdmi_passthrough);
+     props.hdmi_passthrough_formats = SplitList(GetProperty(Key("hdmi.passthrough_formats"), ""));
+@@ -91,7 +94,8 @@ std::string Properties::ToString() const {
+        << " ucm.enabled=" << ucm_enabled << " ucm.verb=\"" << ucm_verb << "\""
+        << " mixer.init=" << mixer_init << " mixer.playback_percent=" << mixer_playback_percent
+        << " mixer.capture_percent=" << mixer_capture_percent << " latency_ms=" << latency_ms
+-       << " fast_latency_ms=" << fast_latency_ms << " multichannel=" << multichannel
++       << " fast_latency_ms=" << fast_latency_ms
++       << " deep_buffer_latency_ms=" << deep_buffer_latency_ms << " multichannel=" << multichannel
+        << " hdmi.passthrough=" << hdmi_passthrough << " hdmi.passthrough_formats=["
+        << ::android::base::Join(hdmi_passthrough_formats, ",")
+        << "] log.verbose=" << verbose_logging;
+diff --git a/interfaces/audio/mainline/Properties.h b/interfaces/audio/mainline/Properties.h
+index b53cdb0..c8c6b65 100644
+--- a/interfaces/audio/mainline/Properties.h
++++ b/interfaces/audio/mainline/Properties.h
+@@ -67,6 +67,12 @@ struct Properties {
+     // mixer period, see ConfigurationBuilder.
+     int fast_latency_ms = 0;
+ 
++    // Nominal latency of the "deep buffer output" mix port (DEEP_BUFFER), for
++    // outputs whose UCM profile has a "Play Music" modifier with a PCM of its
++    // own. The framework sends media there in bursts of this length, so the
++    // CPU sleeps through most of the playback. 0 (default): no such port.
++    int deep_buffer_latency_ms = 0;
++
+     // Expose a DIRECT "multichannel output" mix port when a device supports
+     // six or more channels.
+     bool multichannel = true;
+diff --git a/interfaces/audio/mainline/README.md b/interfaces/audio/mainline/README.md
+index c2199bb..0ca44fa 100644
+--- a/interfaces/audio/mainline/README.md
++++ b/interfaces/audio/mainline/README.md
+@@ -127,6 +127,7 @@ starts.
+ | `mixer.capture_percent`   | int    | `80`    | Capture volume applied by `mixer.init`. |
+ | `latency_ms`              | int    | `20`    | Nominal stream latency; drives the buffer size negotiated with the framework (5..500). |
+ | `fast_latency_ms`         | int    | `0`     | 0: no FAST output (the primary output uses `latency_ms`). Above 0 (max 500): `primary output` becomes PRIMARY \| FAST with this latency, so that the framework runs a FastMixer and grants fast tracks. Only effective when the resulting buffer is below the framework's 20 ms normal mixer period at every rate of the port, i.e. up to 10 ms at 44.1 / 48 kHz; otherwise a warning is logged and nothing changes. See "Mix ports". |
++| `deep_buffer_latency_ms`  | int    | `0`     | 0: no deep buffer output. 20 to 500: a `deep buffer output` mix port (DEEP_BUFFER) with this latency for the outputs whose UCM profile has a "Play Music" modifier with a PlaybackPCM of its own. Media goes there when `audio.deep_buffer.media` is true. See "Mix ports". |
+ | `multichannel`            | bool   | `true`  | Expose a DIRECT "multichannel output" mix port when a device supports 6+ channels. |
+ | `hdmi.passthrough`        | bool   | `true`  | Expose the `hdmi passthrough` mix port: compressed audio (AC-3, E-AC-3, DTS, ...) sent to the HDMI sink as IEC 61937 for it to decode. See "HDMI passthrough". |
+ | `hdmi.passthrough_formats`| string | *(ELD)* | Comma separated list of formats to offer instead of those the sink's ELD announces, for sinks or bridges with a missing or wrong ELD: `ac3`, `eac3`, `eac3-joc`, `dts`. |
+@@ -219,6 +220,15 @@ Mix ports:
+   FAST is not a separate mix port on purpose: the policy opens every
+   non-direct mix port at start-up, and a second mixed stream on the same
+   exclusive PCM device would need a mixer inside the HAL.
++* `deep buffer output` (DEEP_BUFFER): with `deep_buffer_latency_ms` set, for
++  the outputs whose UCM profile has a `Play Music` modifier
++  (`SND_USE_CASE_MOD_PLAY_MUSIC`) supporting the device with a `PlaybackPCM`
++  of its own, e.g. a second front end mixed in hardware. A deep buffer stream
++  plays to that PCM and enables the modifier on top of the device; the
++  framework sends media there (`audio.deep_buffer.media=true`) in long bursts,
++  so the CPU sleeps through most of the playback, while the primary output
++  keeps everything that needs low latency. Same formats as the primary output.
++  Outputs without such a modifier only have the primary output.
+ * `hra output` (DIRECT | DIRECT_PCM): stereo high resolution playback, only
+   24-bit, 32-bit and float formats at 88.2 kHz and above. Routed to the
+   outputs that support at least one such format and one such rate; only
+diff --git a/interfaces/audio/mainline/routing/ConfigurationBuilder.cpp b/interfaces/audio/mainline/routing/ConfigurationBuilder.cpp
+index 69b946b..1cc4c1b 100644
+--- a/interfaces/audio/mainline/routing/ConfigurationBuilder.cpp
++++ b/interfaces/audio/mainline/routing/ConfigurationBuilder.cpp
+@@ -272,6 +272,8 @@ std::unique_ptr<Configuration> BuildConfiguration(DeviceInventory& inventory,
+     std::vector<const Endpoint*> input_endpoints;
+     std::vector<const Endpoint*> hires_endpoints;
+     std::vector<const Endpoint*> multichannel_endpoints;
++    std::vector<int32_t> deep_buffer_device_ports;
++    std::vector<Endpoint> deep_buffer_views;
+ 
+     for (Endpoint& endpoint : inventory.mutable_endpoints()) {
+         endpoint.port_id = c->nextPortId++;
+@@ -292,6 +294,10 @@ std::unique_ptr<Configuration> BuildConfiguration(DeviceInventory& inventory,
+             if (endpoint.role == DeviceRole::kHdmi && !endpoint.IsNull()) {
+                 hdmi_template_ports.push_back(port.id);
+             }
++            if (endpoint.HasDeepBuffer() && !endpoint.IsNull()) {
++                deep_buffer_device_ports.push_back(port.id);
++                deep_buffer_views.push_back(endpoint.DeepBufferView());
++            }
+             if (endpoint.caps.max_channels >= 6 && !endpoint.IsNull()) {
+                 multichannel_device_ports.push_back(port.id);
+                 multichannel_endpoints.push_back(&endpoint);
+@@ -375,6 +381,18 @@ std::unique_ptr<Configuration> BuildConfiguration(DeviceInventory& inventory,
+         c->ports.push_back(std::move(port));
+     };
+ 
++    if (properties.deep_buffer_latency_ms > 0 && !deep_buffer_views.empty()) {
++        // Same formats as the primary output (no high resolution), from the
++        // deep buffer PCMs. A device port without one keeps only the primary
++        // output, which the policy then uses for media as well.
++        std::vector<const Endpoint*> views;
++        for (const Endpoint& view : deep_buffer_views) views.push_back(&view);
++        add_optional_output(kDeepBufferOutputMixPort,
++                            makeBitPositionFlagMask(AudioOutputFlags::DEEP_BUFFER),
++                            HraFilter(IntersectCapabilities(views, 1, 2), false),
++                            deep_buffer_device_ports);
++    }
++
+     if (properties.multichannel && !multichannel_endpoints.empty()) {
+         add_optional_output(
+                 kMultichannelOutputMixPort, makeBitPositionFlagMask(AudioOutputFlags::DIRECT),
+diff --git a/interfaces/audio/mainline/routing/ConfigurationBuilder.h b/interfaces/audio/mainline/routing/ConfigurationBuilder.h
+index 3c2910c..2547eae 100644
+--- a/interfaces/audio/mainline/routing/ConfigurationBuilder.h
++++ b/interfaces/audio/mainline/routing/ConfigurationBuilder.h
+@@ -17,6 +17,7 @@ namespace aidl::android::hardware::audio::core::mainline::routing {
+ // Names of the mix ports created by the builder.
+ inline constexpr const char* kPrimaryOutputMixPort = "primary output";
+ inline constexpr const char* kHiresOutputMixPort = "hra output";
++inline constexpr const char* kDeepBufferOutputMixPort = "deep buffer output";
+ inline constexpr const char* kMultichannelOutputMixPort = "multichannel output";
+ inline constexpr const char* kPassthroughOutputMixPort = "hdmi passthrough";
+ inline constexpr const char* kPrimaryInputMixPort = "primary input";
+diff --git a/interfaces/audio/mainline/routing/DeviceInventory.cpp b/interfaces/audio/mainline/routing/DeviceInventory.cpp
+index f88d541..b681313 100644
+--- a/interfaces/audio/mainline/routing/DeviceInventory.cpp
++++ b/interfaces/audio/mainline/routing/DeviceInventory.cpp
+@@ -168,6 +168,11 @@ std::string Endpoint::ToString() const {
+         os << " card=" << card << "[" << card_id << "] pcm=" << pcm_name;
+         if (pcm_identity.IsKnown()) os << " (" << pcm_identity.ToString() << ")";
+         if (!ucm_device.empty()) os << " ucm=\"" << ucm_device << "\"";
++        if (HasDeepBuffer()) {
++            os << " deep_buffer=" << deep_buffer_pcm_name << " (\"" << deep_buffer_ucm_modifier
++               << "\")";
++        }
++        if (!ucm_modifier.empty()) os << " modifier=\"" << ucm_modifier << "\"";
+         if (!jack_control.empty()) os << " jack=\"" << jack_control << "\"";
+         if (fixed_channels != 0) os << " channels=" << fixed_channels;
+         os << " prio=" << priority << " caps={" << caps.ToString() << "}";
+@@ -293,6 +298,26 @@ void DeviceInventory::CollectCandidates(const Properties& properties) {
+     }
+ }
+ 
++void DeviceInventory::AddDeepBuffer(const alsa::CardInfo& card, const ucm::UcmManager& ucm,
++                                    Endpoint* endpoint) {
++    const ucm::UcmModifier* music = ucm.FindModifier(SND_USE_CASE_MOD_PLAY_MUSIC);
++    if (music == nullptr || music->playback_pcm.empty() ||
++        !music->Supports(endpoint->ucm_device)) {
++        return;
++    }
++    if (music->playback_pcm == endpoint->pcm_name) {
++        // Same PCM as the device: nothing to gain, and it could not be open twice.
++        return;
++    }
++    if (!PcmExists(card, music->playback_pcm, true)) {
++        LOG(WARNING) << __func__ << ": UCM modifier \"" << music->name << "\" refers to "
++                     << music->playback_pcm << " which does not exist on card " << card.index;
++        return;
++    }
++    endpoint->deep_buffer_pcm_name = music->playback_pcm;
++    endpoint->deep_buffer_ucm_modifier = music->name;
++}
++
+ void DeviceInventory::CollectFromUcm(const alsa::CardInfo& card, ucm::UcmManager& ucm) {
+     const size_t first_endpoint = endpoints_.size();
+     for (const ucm::UcmDevice& device : ucm.devices()) {
+@@ -318,6 +343,7 @@ void DeviceInventory::CollectFromUcm(const alsa::CardInfo& card, ucm::UcmManager
+             endpoint.fixed_channels = static_cast<unsigned int>(playback ? device.playback_channels
+                                                                          : device.capture_channels);
+             endpoint.name = device.name;
++            if (playback) AddDeepBuffer(card, ucm, &endpoint);
+             endpoints_.push_back(std::move(endpoint));
+         }
+     }
+@@ -409,9 +435,30 @@ void DeviceInventory::ProbeCapabilities() {
+         }
+         AugmentCapabilities(&*caps);
+         endpoint.caps = *caps;
++        if (endpoint.HasDeepBuffer()) ProbeDeepBuffer(&endpoint);
+     }
+ }
+ 
++void DeviceInventory::ProbeDeepBuffer(Endpoint* endpoint) {
++    auto caps = alsa::QueryCapabilities(endpoint->deep_buffer_pcm_name, SND_PCM_STREAM_PLAYBACK,
++                                        &endpoint->deep_buffer_pcm_identity);
++    if (!caps.has_value()) {
++        // Unlike the device's own PCM there is a fallback: the primary output.
++        LOG(WARNING) << __func__ << ": could not probe " << endpoint->deep_buffer_pcm_name
++                     << ", no deep buffer for " << endpoint->name;
++        endpoint->deep_buffer_pcm_name.clear();
++        endpoint->deep_buffer_ucm_modifier.clear();
++        return;
++    }
++    if (endpoint->fixed_channels != 0) {
++        caps->max_channels = std::min(caps->max_channels, endpoint->fixed_channels);
++        if (caps->max_channels == 0) caps->max_channels = endpoint->fixed_channels;
++        caps->min_channels = std::min(caps->min_channels, caps->max_channels);
++    }
++    AugmentCapabilities(&*caps);
++    endpoint->deep_buffer_caps = *caps;
++}
++
+ void DeviceInventory::FilterCapabilities() {
+     for (Endpoint& endpoint : endpoints_) {
+         if (endpoint.IsNull()) continue;
+diff --git a/interfaces/audio/mainline/routing/DeviceInventory.h b/interfaces/audio/mainline/routing/DeviceInventory.h
+index 828ffb2..c0d2ffc 100644
+--- a/interfaces/audio/mainline/routing/DeviceInventory.h
++++ b/interfaces/audio/mainline/routing/DeviceInventory.h
+@@ -65,6 +65,9 @@ class DeviceInventory {
+     void CollectFromUcm(const alsa::CardInfo& card, ucm::UcmManager& ucm);
+     void CollectFromPcmDevices(const alsa::CardInfo& card);
+     void ProbeCapabilities();
++    static void AddDeepBuffer(const alsa::CardInfo& card, const ucm::UcmManager& ucm,
++                              Endpoint* endpoint);
++    static void ProbeDeepBuffer(Endpoint* endpoint);
+     void FilterCapabilities();
+     void AssignRoles();
+     void AddNullEndpointsIfNeeded(bool null_mic);
+diff --git a/interfaces/audio/mainline/routing/Endpoint.h b/interfaces/audio/mainline/routing/Endpoint.h
+index 05509d7..14e37f1 100644
+--- a/interfaces/audio/mainline/routing/Endpoint.h
++++ b/interfaces/audio/mainline/routing/Endpoint.h
+@@ -49,8 +49,31 @@ struct Endpoint {
+     unsigned int fixed_channels = 0;  // UCM Playback/CaptureChannels, 0 = any.
+     alsa::HwCapabilities caps;
+ 
++    // Deep buffer playback into the same path (UCM "Play Music" modifier
++    // supporting this device, with a PlaybackPCM of its own), see the
++    // "deep buffer output" mix port. Empty when there is none.
++    std::string deep_buffer_pcm_name;
++    alsa::PcmIdentity deep_buffer_pcm_identity;
++    std::string deep_buffer_ucm_modifier;
++    alsa::HwCapabilities deep_buffer_caps;
++    // UCM modifier to enable with the device; set only on the copy a deep
++    // buffer stream uses, see DeepBufferView().
++    std::string ucm_modifier;
++
+     bool IsAttached() const { return !IsExternalRole(role); }
+     bool IsNull() const { return backend == Backend::kNull; }
++    bool HasDeepBuffer() const { return !deep_buffer_pcm_name.empty(); }
++    // The endpoint as a deep buffer stream sees it: the deep buffer PCM and
++    // modifier in place of the device's own PCM. Itself when it has none.
++    Endpoint DeepBufferView() const {
++        Endpoint view = *this;
++        if (!HasDeepBuffer()) return view;
++        view.pcm_name = deep_buffer_pcm_name;
++        view.pcm_identity = deep_buffer_pcm_identity;
++        view.caps = deep_buffer_caps;
++        view.ucm_modifier = deep_buffer_ucm_modifier;
++        return view;
++    }
+     std::string ToString() const;
+ };
+ 
+diff --git a/interfaces/audio/mainline/routing/RoutingController.cpp b/interfaces/audio/mainline/routing/RoutingController.cpp
+index 835c695..9a332b2 100644
+--- a/interfaces/audio/mainline/routing/RoutingController.cpp
++++ b/interfaces/audio/mainline/routing/RoutingController.cpp
+@@ -20,30 +20,62 @@ std::string RoutingController::Key(const Endpoint& endpoint) {
+     return std::to_string(endpoint.card) + "/" + endpoint.ucm_device;
+ }
+ 
++std::string RoutingController::ModifierKey(const Endpoint& endpoint) {
++    return std::to_string(endpoint.card) + "/modifier/" + endpoint.ucm_modifier;
++}
++
+ void RoutingController::Acquire(const Endpoint& endpoint) {
+     if (endpoint.ucm_device.empty()) return;
+     std::lock_guard guard(lock_);
+     const int count = ++refcounts_[Key(endpoint)];
+     LOG(DEBUG) << __func__ << ": \"" << endpoint.ucm_device << "\" on card " << endpoint.card
+                << " refcount " << count;
+-    if (count != 1) return;
+     ucm::UcmManager* ucm = inventory_->UcmForCard(endpoint.card);
+     if (ucm == nullptr) {
+         LOG(WARNING) << __func__ << ": no UCM manager for card " << endpoint.card;
+         return;
+     }
+-    if (const int err = ucm->EnableDevice(endpoint.ucm_device); err < 0) {
+-        LOG(ERROR) << __func__ << ": enabling UCM device \"" << endpoint.ucm_device << "\" failed ("
+-                   << err << "), audio may be inaudible";
++    if (count == 1) {
++        if (const int err = ucm->EnableDevice(endpoint.ucm_device); err < 0) {
++            LOG(ERROR) << __func__ << ": enabling UCM device \"" << endpoint.ucm_device
++                       << "\" failed (" << err << "), audio may be inaudible";
++        } else {
++            LOG(INFO) << __func__ << ": enabled UCM device \"" << endpoint.ucm_device
++                      << "\" on card " << endpoint.card;
++        }
++    }
++    // A modifier applies on top of its device, so it is enabled after it and
++    // counted on its own: the device may already be on for another stream.
++    if (endpoint.ucm_modifier.empty() || ++refcounts_[ModifierKey(endpoint)] != 1) return;
++    if (const int err = ucm->EnableModifier(endpoint.ucm_modifier); err < 0) {
++        LOG(ERROR) << __func__ << ": enabling UCM modifier \"" << endpoint.ucm_modifier
++                   << "\" failed (" << err << "), audio may be inaudible";
+     } else {
+-        LOG(INFO) << __func__ << ": enabled UCM device \"" << endpoint.ucm_device << "\" on card "
+-                  << endpoint.card;
++        LOG(INFO) << __func__ << ": enabled UCM modifier \"" << endpoint.ucm_modifier
++                  << "\" on card " << endpoint.card;
+     }
+ }
+ 
+ void RoutingController::Release(const Endpoint& endpoint) {
+     if (endpoint.ucm_device.empty()) return;
+     std::lock_guard guard(lock_);
++    ucm::UcmManager* ucm = inventory_->UcmForCard(endpoint.card);
++    if (!endpoint.ucm_modifier.empty()) {
++        // Before the device, the reverse of Acquire().
++        if (auto it = refcounts_.find(ModifierKey(endpoint));
++            it != refcounts_.end() && it->second > 0 && --it->second == 0) {
++            refcounts_.erase(it);
++            if (ucm != nullptr) {
++                if (const int err = ucm->DisableModifier(endpoint.ucm_modifier); err < 0) {
++                    LOG(WARNING) << __func__ << ": disabling UCM modifier \""
++                                 << endpoint.ucm_modifier << "\" failed (" << err << ")";
++                } else {
++                    LOG(INFO) << __func__ << ": disabled UCM modifier \"" << endpoint.ucm_modifier
++                              << "\" on card " << endpoint.card;
++                }
++            }
++        }
++    }
+     auto it = refcounts_.find(Key(endpoint));
+     if (it == refcounts_.end() || it->second <= 0) {
+         LOG(WARNING) << __func__ << ": \"" << endpoint.ucm_device << "\" was not acquired";
+@@ -54,14 +86,13 @@ void RoutingController::Release(const Endpoint& endpoint) {
+                << " refcount " << count;
+     if (count != 0) return;
+     refcounts_.erase(it);
+-    ucm::UcmManager* ucm = inventory_->UcmForCard(endpoint.card);
+     if (ucm == nullptr) return;
+     if (const int err = ucm->DisableDevice(endpoint.ucm_device); err < 0) {
+         LOG(WARNING) << __func__ << ": disabling UCM device \"" << endpoint.ucm_device
+                      << "\" failed (" << err << ")";
+     } else {
+-        LOG(INFO) << __func__ << ": disabled UCM device \"" << endpoint.ucm_device << "\" on card "
+-                  << endpoint.card;
++        LOG(INFO) << __func__ << ": disabled UCM device \"" << endpoint.ucm_device
++                  << "\" on card " << endpoint.card;
+     }
+ }
+ 
+diff --git a/interfaces/audio/mainline/routing/RoutingController.h b/interfaces/audio/mainline/routing/RoutingController.h
+index ef9ecb6..4805fa0 100644
+--- a/interfaces/audio/mainline/routing/RoutingController.h
++++ b/interfaces/audio/mainline/routing/RoutingController.h
+@@ -31,6 +31,7 @@ class RoutingController {
+ 
+   private:
+     static std::string Key(const Endpoint& endpoint);
++    static std::string ModifierKey(const Endpoint& endpoint);
+ 
+     const std::shared_ptr<DeviceInventory> inventory_;
+     mutable std::mutex lock_;
+diff --git a/interfaces/audio/mainline/stream/StreamMainline.cpp b/interfaces/audio/mainline/stream/StreamMainline.cpp
+index 324703a..cdd62e7 100644
+--- a/interfaces/audio/mainline/stream/StreamMainline.cpp
++++ b/interfaces/audio/mainline/stream/StreamMainline.cpp
+@@ -38,6 +38,12 @@ bool HasFastFlag(const AudioIoFlags& flags) {
+            isBitPositionFlagSet(flags.get<AudioIoFlags::Tag::output>(), AudioOutputFlags::FAST);
+ }
+ 
++bool HasDeepBufferFlag(const AudioIoFlags& flags) {
++    return flags.getTag() == AudioIoFlags::Tag::output &&
++           isBitPositionFlagSet(flags.get<AudioIoFlags::Tag::output>(),
++                                AudioOutputFlags::DEEP_BUFFER);
++}
++
+ std::unique_ptr<passthrough::PassthroughSink> MakePassthroughSink(const StreamDeps& deps,
+                                                                   const StreamContext& context,
+                                                                   bool is_input) {
+@@ -86,6 +92,7 @@ StreamMainline::StreamMainline(StreamContext* context, const Metadata& metadata,
+       channel_count_(alsa::ChannelCount(getContext().getChannelLayout())),
+       alsa_format_(alsa::ToAlsaFormat(getContext().getFormat())),
+       is_fast_(HasFastFlag(getContext().getFlags())),
++      is_deep_buffer_(HasDeepBufferFlag(getContext().getFlags())),
+       passthrough_(MakePassthroughSink(deps_, getContext(), is_input_)),
+       arbiter_client_(MakeArbiterClient(deps_, getContext(), buffer_size_frames_)),
+       null_device_(getContext().getSampleRate()) {
+@@ -93,7 +100,7 @@ StreamMainline::StreamMainline(StreamContext* context, const Metadata& metadata,
+                << " channels=" << getContext().getChannelLayout().toString()
+                << " rate=" << getContext().getSampleRate()
+                << " bufferFrames=" << buffer_size_frames_ << " frameSize=" << frame_size_bytes_
+-               << (is_fast_ ? " fast" : "");
++               << (is_fast_ ? " fast" : "") << (is_deep_buffer_ ? " deep buffer" : "");
+ }
+ 
+ StreamMainline::~StreamMainline() {
+@@ -115,7 +122,8 @@ std::optional<std::vector<routing::Endpoint>> StreamMainline::ResolveEndpoints(
+                 LOG(ERROR) << Tag() << __func__ << ": direction mismatch for " << device.toString();
+                 return std::nullopt;
+             }
+-            endpoints.push_back(*deps_.inventory->SelectHdmiEndpoint(*e));
++            const routing::Endpoint& selected = *deps_.inventory->SelectHdmiEndpoint(*e);
++            endpoints.push_back(is_deep_buffer_ ? selected.DeepBufferView() : selected);
+             continue;
+         }
+         if (auto usb = deps_.inventory->MakeUsbEndpoint(device, is_input_); usb.has_value()) {
+diff --git a/interfaces/audio/mainline/stream/StreamMainline.h b/interfaces/audio/mainline/stream/StreamMainline.h
+index 43a1373..55acb0e 100644
+--- a/interfaces/audio/mainline/stream/StreamMainline.h
++++ b/interfaces/audio/mainline/stream/StreamMainline.h
+@@ -127,6 +127,9 @@ class StreamMainline : public StreamCommonImpl {
+     // The mix port carries the FAST flag: the framework runs a FastMixer that
+     // expects every write to block for about one burst.
+     const bool is_fast_;
++    // The mix port carries the DEEP_BUFFER flag: play to the endpoints' deep
++    // buffer PCMs (Endpoint::DeepBufferView()).
++    const bool is_deep_buffer_;
+     // Set for passthrough streams.
+     const std::unique_ptr<passthrough::PassthroughSink> passthrough_;
+ 
+diff --git a/interfaces/audio/mainline/ucm/UcmManager.cpp b/interfaces/audio/mainline/ucm/UcmManager.cpp
+index 16f7148..a1542a4 100644
+--- a/interfaces/audio/mainline/ucm/UcmManager.cpp
++++ b/interfaces/audio/mainline/ucm/UcmManager.cpp
+@@ -92,6 +92,7 @@ std::unique_ptr<UcmManager> UcmManager::Open(int card_index, const std::string&
+         return nullptr;
+     }
+     manager->LoadDevices();
++    manager->LoadModifiers();
+ 
+     std::string file;
+     if (auto value = manager->GetValue("_file"); value.has_value()) file = *value;
+@@ -224,6 +225,40 @@ void UcmManager::LoadDevices() {
+     }
+ }
+ 
++void UcmManager::LoadModifiers() {
++    std::lock_guard guard(lock_);
++    modifiers_.clear();
++    for (const auto& [name, comment] : GetPairList("_modifiers/" + verb_)) {
++        UcmModifier modifier;
++        modifier.name = name;
++        modifier.playback_pcm = GetValueLocked("PlaybackPCM/" + name).value_or("");
++        modifier.supported_devices = GetList("_supporteddevs/" + name);
++        modifiers_.push_back(std::move(modifier));
++    }
++}
++
++bool UcmModifier::Supports(const std::string& device) const {
++    return supported_devices.empty() ||
++           std::find(supported_devices.begin(), supported_devices.end(), device) !=
++                   supported_devices.end();
++}
++
++const UcmModifier* UcmManager::FindModifier(const std::string& name) const {
++    const auto it = std::find_if(modifiers_.begin(), modifiers_.end(),
++                                 [&name](const UcmModifier& m) { return m.name == name; });
++    return it != modifiers_.end() ? &*it : nullptr;
++}
++
++int UcmManager::EnableModifier(const std::string& name) {
++    std::lock_guard guard(lock_);
++    return SetLocked("_enamod", name.c_str());
++}
++
++int UcmManager::DisableModifier(const std::string& name) {
++    std::lock_guard guard(lock_);
++    return SetLocked("_dismod", name.c_str());
++}
++
+ const UcmDevice* UcmManager::FindDevice(const std::string& name) const {
+     const auto it = std::find_if(devices_.begin(), devices_.end(),
+                                  [&name](const UcmDevice& d) { return d.name == name; });
+diff --git a/interfaces/audio/mainline/ucm/UcmManager.h b/interfaces/audio/mainline/ucm/UcmManager.h
+index e85fa6f..0a88da4 100644
+--- a/interfaces/audio/mainline/ucm/UcmManager.h
++++ b/interfaces/audio/mainline/ucm/UcmManager.h
+@@ -38,6 +38,16 @@ struct UcmDevice {
+     std::string ToString() const;
+ };
+ 
++// One UCM modifier of the selected verb. Only playback modifiers with a PCM
++// of their own are of interest: SND_USE_CASE_MOD_PLAY_MUSIC ("Play Music")
++// backs the deep buffer output.
++struct UcmModifier {
++    std::string name;
++    std::string playback_pcm;  // "PlaybackPCM" of the modifier
++    std::vector<std::string> supported_devices;  // empty: every device
++    bool Supports(const std::string& device) const;
++};
++
+ // Wrapper around snd_use_case_mgr_t for one sound card. Thread safe: every
+ // operation takes the internal lock. The manager stays open for the lifetime
+ // of the HAL so that the card keeps its routing state.
+@@ -57,12 +67,16 @@ class UcmManager {
+     const std::string& verb() const { return verb_; }
+     const std::vector<UcmDevice>& devices() const { return devices_; }
+     const UcmDevice* FindDevice(const std::string& name) const;
++    const UcmModifier* FindModifier(const std::string& name) const;
+ 
+     // Enables a device, first disabling every enabled device that conflicts
+     // with it. Returns 0 or a negative errno.
+     int EnableDevice(const std::string& name);
+     int DisableDevice(const std::string& name);
+     bool IsDeviceEnabled(const std::string& name);
++    // Modifiers apply on top of an enabled device. Returns 0 or a negative errno.
++    int EnableModifier(const std::string& name);
++    int DisableModifier(const std::string& name);
+ 
+     // Raw value lookup, e.g. GetValue("PlaybackMixerElem/Speaker").
+     std::optional<std::string> GetValue(const std::string& identifier);
+@@ -72,6 +86,7 @@ class UcmManager {
+ 
+     bool SelectVerb(const std::string& preferred_verb);
+     void LoadDevices();
++    void LoadModifiers();
+     std::vector<std::string> GetList(const std::string& identifier);
+     std::vector<std::pair<std::string, std::string>> GetPairList(const std::string& identifier);
+     std::optional<std::string> GetValueLocked(const std::string& identifier);
+@@ -83,6 +98,7 @@ class UcmManager {
+     const int card_index_;
+     std::string verb_;
+     std::vector<UcmDevice> devices_;
++    std::vector<UcmModifier> modifiers_;
+ };
+ 
+ }  // namespace aidl::android::hardware::audio::core::mainline::ucm

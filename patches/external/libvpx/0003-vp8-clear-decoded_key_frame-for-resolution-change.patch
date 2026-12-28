@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Marco Paniconi <marpan@google.com>
+Date: Tue, 16 Jun 2026 17:43:36 +0200
+Subject: [PATCH] vp8: clear decoded_key_frame for resolution change
+
+For resolution change: set decoded_key_frame to
+0 to force successful keyframe at the new resolution,
+before any inter frame is accepted.
+
+Bug: 504650654
+Change-Id: I89c3fedfb6babfbd24c25da1177e1cfade35de88
+(cherry picked from commit 572f663c893499db9e7f69bb2fec821eae6b1c40)
+
+(cherry picked from commit 225a04c27087679f42ace01e75a4185cf653b95c)
+Change-Id: Iddbefe0fa59acea355d175567cb8d8fa361ea0ac
+---
+ vp8/vp8_dx_iface.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/vp8/vp8_dx_iface.c b/vp8/vp8_dx_iface.c
+index fa7d7be40..4acd36a62 100644
+--- a/vp8/vp8_dx_iface.c
++++ b/vp8/vp8_dx_iface.c
+@@ -422,6 +422,7 @@ static vpx_codec_err_t vp8_decode(vpx_codec_alg_priv_t *ctx,
+         }
+ #endif
+ 
++        pbi->decoded_key_frame = 0;
+         if (vp8_alloc_frame_buffers(pc, pc->Width, pc->Height)) {
+           vpx_internal_error(&pc->error, VPX_CODEC_MEM_ERROR,
+                              "Failed to allocate frame buffers");

@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 15:01:29 +0100
+Subject: [PATCH] mainline/common: intf/audio/mainline: Prefer the device's
+ engine configuration
+
+The engine configuration (product strategies and volume curves) was looked
+up in the HAL's own APEX first, and that generic copy is always there, so
+the /odm/etc and /vendor/etc copies the header comment offered as device
+overrides were never used: a device could only change its volume curves by
+patching the generic file, which changes them for every device on this HAL.
+
+Look in /odm/etc and /vendor/etc first, then in the APEX, then in the
+framework's usual locations. Nothing changes for a device that ships no
+audio_policy_engine_configuration.xml of its own. A device that already
+has a copy in /odm/etc or /vendor/etc (for example left over from an
+earlier audio HAL) now gets that copy instead of the generic one; the HAL
+logs which file it uses at start.
+
+Change-Id: Ia36f0f4b5f49c03b9d6ccbfbffd6d04e82a64d31
+Signed-off-by: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+---
+ interfaces/audio/mainline/MainlineConfig.cpp | 11 +++++++++++
+ interfaces/audio/mainline/MainlineConfig.h   | 13 +++++++------
+ 2 files changed, 18 insertions(+), 6 deletions(-)
+
+diff --git a/interfaces/audio/mainline/MainlineConfig.cpp b/interfaces/audio/mainline/MainlineConfig.cpp
+index 1eac52e..7001b97 100644
+--- a/interfaces/audio/mainline/MainlineConfig.cpp
++++ b/interfaces/audio/mainline/MainlineConfig.cpp
+@@ -20,10 +20,21 @@ using ::aidl::android::media::audio::common::AudioHalEngineConfig;
+ namespace {
+ 
+ constexpr const char* kEngineConfigFileName = "audio_policy_engine_configuration.xml";
++// Partitions a device can place its own engine configuration in, in order.
++constexpr const char* kDeviceConfigDirs[] = {"/odm/etc", "/vendor/etc"};
+ 
+ }  // namespace
+ 
+ std::string MainlineConfig::FindEngineConfigFile() {
++    // A device's own copy comes first, so that a product can ship its own volume curves and
++    // strategies without patching the generic file in the APEX.
++    for (const char* dir : kDeviceConfigDirs) {
++        const std::string candidate = std::string(dir) + "/" + kEngineConfigFileName;
++        if (access(candidate.c_str(), R_OK) == 0) {
++            LOG(INFO) << __func__ << ": using the device's " << candidate;
++            return candidate;
++        }
++    }
+     AApexInfo* apex_info = nullptr;
+     if (AApexInfo_create(&apex_info) == AAPEXINFO_OK && apex_info != nullptr) {
+         const std::string candidate = std::string("/apex/") + AApexInfo_getName(apex_info) +
+diff --git a/interfaces/audio/mainline/MainlineConfig.h b/interfaces/audio/mainline/MainlineConfig.h
+index 65eb5b2..997065a 100644
+--- a/interfaces/audio/mainline/MainlineConfig.h
++++ b/interfaces/audio/mainline/MainlineConfig.h
+@@ -15,12 +15,13 @@
+ namespace aidl::android::hardware::audio::core::mainline {
+ 
+ // IConfig implementation. The audio policy engine configuration (product
+-// strategies and volume curves) is read from an XML file, looked up in this
+-// order:
+-//   1. audio_policy_engine_configuration.xml in the etc/ directory of the
+-//      APEX that contains this binary (the generic copy shipped with the HAL);
+-//   2. the usual /odm/etc, /vendor/etc, /system/etc locations, so that a
+-//      device can override the generic file.
++// strategies and volume curves) is read from an XML file named
++// audio_policy_engine_configuration.xml, looked up in this order:
++//   1. /odm/etc and /vendor/etc, so that a device can override the generic
++//      file (its own volume curves, for example);
++//   2. the etc/ directory of the APEX that contains this binary (the generic
++//      copy shipped with the HAL);
++//   3. the framework's usual configuration locations.
+ // The surround sound configuration is the framework default.
+ class MainlineConfig final : public BnConfig {
+   public:

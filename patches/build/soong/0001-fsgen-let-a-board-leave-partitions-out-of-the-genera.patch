@@ -1,0 +1,54 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:18:53 +0100
+Subject: [PATCH] fsgen: let a board leave partitions out of the generated
+ super image
+
+A board can name logical partitions in its super that are not filesystem
+images (such as a vbmeta holding AVB metadata) in the Soong config variable
+lineage_fsgen.super_skip_partitions. The generated super image module then
+leaves them out of its partition groups; it otherwise fails on them in
+buildMiscInfo and filterMissingPartitions. Make's super_empty.img, misc_info
+and the OTA op_list are unchanged and still carry them. Unset, nothing changes.
+From the tegra-x1-lineage project (lineage/apply.sh).
+
+Change-Id: I54e715040bd5b69e65492fe312756f2515beccfc
+---
+ fsgen/super_img.go | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/fsgen/super_img.go b/fsgen/super_img.go
+index dad077780..bd53db448 100644
+--- a/fsgen/super_img.go
++++ b/fsgen/super_img.go
+@@ -16,6 +16,7 @@ package fsgen
+ 
+ import (
+ 	"strconv"
++	"strings"
+ 
+ 	"android/soong/android"
+ 	"android/soong/filesystem"
+@@ -84,12 +85,21 @@ func createSuperImage(
+ 		superImageProps.Size_error_limit = proptools.Int64Ptr(limit)
+ 	}
+ 
++	// lineage_fsgen.super_skip_partitions (set with soong_config_set in a BoardConfig):
++	// logical partitions in the board's super that are not filesystem images, such as a
++	// vbmeta. Make's super_empty, misc_info and OTA op_list still carry them; only this
++	// generated module leaves them out. Unset, nothing changes.
++	superSkipPartitions := strings.Fields(ctx.Config().VendorConfig("lineage_fsgen").String("super_skip_partitions"))
+ 	var partitionGroupsInfo []filesystem.PartitionGroupsInfo
+ 	for _, groupName := range android.SortedKeys(partitionVars.BoardSuperPartitionGroups) {
++		partitionList := partitionVars.BoardSuperPartitionGroups[groupName].PartitionList
++		if len(superSkipPartitions) > 0 {
++			partitionList = android.RemoveListFromList(partitionList, superSkipPartitions)
++		}
+ 		info := filesystem.PartitionGroupsInfo{
+ 			Name:          groupName,
+ 			GroupSize:     partitionVars.BoardSuperPartitionGroups[groupName].GroupSize,
+-			PartitionList: partitionVars.BoardSuperPartitionGroups[groupName].PartitionList,
++			PartitionList: partitionList,
+ 		}
+ 		partitionGroupsInfo = append(partitionGroupsInfo, info)
+ 	}

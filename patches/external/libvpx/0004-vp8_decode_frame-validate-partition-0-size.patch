@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: James Zern <jzern@google.com>
+Date: Thu, 12 Feb 2026 22:51:19 +0100
+Subject: [PATCH] vp8_decode_frame: validate partition 0 size
+
+The first partition size can not be 0. This avoids some slower than
+necessary decodes with corrupt / fuzzed data.
+
+Bug: 473051902
+Change-Id: I41662e873baf8d278d805ed1f7e85079c28a4bd8
+
+(cherry picked from commit ad17f6195cc6df6e4ac52bbb62b6b63e17c948a0)
+Change-Id: I62d2b380eb703d91035cd8c3045a3711de043eaa
+---
+ vp8/decoder/decodeframe.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/vp8/decoder/decodeframe.c b/vp8/decoder/decodeframe.c
+index af9a98c1d..7d69b92f1 100644
+--- a/vp8/decoder/decodeframe.c
++++ b/vp8/decoder/decodeframe.c
+@@ -925,7 +925,8 @@ int vp8_decode_frame(VP8D_COMP *pbi) {
+         (clear[0] | (clear[1] << 8) | (clear[2] << 16)) >> 5;
+ 
+     if (!pbi->ec_active && (data + first_partition_length_in_bytes > data_end ||
+-                            data + first_partition_length_in_bytes < data)) {
++                            data + first_partition_length_in_bytes < data ||
++                            first_partition_length_in_bytes == 0)) {
+       vpx_internal_error(&pc->error, VPX_CODEC_CORRUPT_FRAME,
+                          "Truncated packet or corrupt partition 0 length");
+     }

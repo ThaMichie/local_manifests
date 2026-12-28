@@ -1,0 +1,56 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 10:34:24 +0100
+Subject: [PATCH] light: leave a backlight it may not write to its owner
+
+On the Pixel C the composer owns the panel backlight (HWC3's brightness
+capability), and the device policy gives the lights HAL no write access
+to it. The HAL still opened every /sys/class/backlight node for writing
+when it started, so each start logged a denial, which the device policy
+had to silence with a dontaudit rule.
+
+Ask access(W_OK) first and skip a node the HAL may not write, so the
+HAL no longer opens the node for writing. access() still checks the
+write permission against the policy, so the device policy keeps a
+dontaudit for that one probe. Where the HAL may write the node (the
+Shield), nothing changes. The BACKLIGHT light stays declared, as it
+also drives the power LED.
+
+Verified: on the tablet the probe logs one write denial on the backlight
+  node per HAL start and nothing else from the lights HAL (logcat over
+  about 9.5 hours of uptime).
+Change-Id: Ic37ab6151a921a046b8bc699248713d66cb69451
+---
+ Light-aidl.cpp | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/Light-aidl.cpp b/Light-aidl.cpp
+index 562f35d..2e293f1 100644
+--- a/Light-aidl.cpp
++++ b/Light-aidl.cpp
+@@ -24,6 +24,8 @@
+ #include <filesystem>
+ #include <string>
+ 
++#include <unistd.h>
++
+ #define BACKLIGHT_DIR             "/sys/class/backlight"
+ #define BACKLIGHT_NODE            "brightness"
+ #define ROTHLED_NODE              "/sys/class/leds/roth-led/brightness"
+@@ -81,7 +83,15 @@ Light::Light() {
+     id++;
+ 
+     for (auto & node : std::filesystem::directory_iterator(BACKLIGHT_DIR)) {
+-        if (mBacklight.open(node.path().string() + "/" BACKLIGHT_NODE), mBacklight.is_open()) {
++        std::string path = node.path().string() + "/" BACKLIGHT_NODE;
++        // Where another service owns the panel backlight (the composer, through HWC3's
++        // brightness capability) the HAL is not allowed to write it. access() asks first:
++        // its SELinux denials are not logged, while a failed open() would be.
++        if (access(path.c_str(), W_OK) != 0) {
++            ALOGI("Backlight node %s not writable, left to its owner", path.c_str());
++            continue;
++        }
++        if (mBacklight.open(path), mBacklight.is_open()) {
+             ALOGI("Found backlight node: %s", node.path().string().c_str());
+             break;
+ 	}

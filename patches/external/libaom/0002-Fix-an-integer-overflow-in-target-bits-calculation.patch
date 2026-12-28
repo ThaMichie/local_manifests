@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Cheng Chen <chengchen@google.com>
+Date: Fri, 17 Apr 2026 16:28:49 -0700
+Subject: [PATCH] Fix an integer overflow in target bits calculation
+
+BUG=aomedia:503197490
+
+Change-Id: I65eaba5e6d48da47ca0e67854ac0cff843e4ddea
+[ThaMichie: dropped the test-only test/encode_api_test.cc hunks]
+(cherry picked from commit f20ffd491c629ded91e7b12c9dca1b752ac53cd7)
+---
+ av1/encoder/ratectrl.c | 9 +++++----
+ 1 file changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/av1/encoder/ratectrl.c b/av1/encoder/ratectrl.c
+index 1b55fe2a8..f0984d155 100644
+--- a/av1/encoder/ratectrl.c
++++ b/av1/encoder/ratectrl.c
+@@ -461,10 +461,11 @@ void av1_primary_rc_init(const AV1EncoderConfig *oxcf,
+   p_rc->rate_correction_factors[KF_STD] = 1.0;
+   p_rc->bits_off_target = p_rc->starting_buffer_level;
+ 
+-  p_rc->rolling_target_bits = AOMMAX(
+-      1, (int)(oxcf->rc_cfg.target_bandwidth / oxcf->input_cfg.init_framerate));
+-  p_rc->rolling_actual_bits = AOMMAX(
+-      1, (int)(oxcf->rc_cfg.target_bandwidth / oxcf->input_cfg.init_framerate));
++  const double bits_per_frame =
++      oxcf->rc_cfg.target_bandwidth / oxcf->input_cfg.init_framerate;
++  p_rc->rolling_target_bits =
++      AOMMAX(1, bits_per_frame > INT_MAX ? INT_MAX : (int)bits_per_frame);
++  p_rc->rolling_actual_bits = p_rc->rolling_target_bits;
+ }
+ 
+ void av1_rc_init(const AV1EncoderConfig *oxcf, RATE_CONTROL *rc) {

@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sat, 5 Dec 2026 19:29:46 +0100
+Subject: [PATCH] mainline/common: media-c2-hal_ffmpeg: Add the H.264 encoder
+
+List c2.ffmpeg.h264.encoder, the FFmpeg Codec2 service hardware video
+encoder (NVENC on the Tegra X1 through h264_envideo), with the limits
+measured on the device: 128x96 to 3840x2160, at most 583200 blocks
+per second, up to 20 Mbit/s, constant quality and the variable and
+constant bitrate modes, which meet their target within 2.4 %. The
+service lists the component only where the encoder opens.
+
+Change-Id: I2faabecf5d61915ddbe4b698538701ba6df1d8ab
+---
+ .../media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+index 03f799a..3694dd0 100644
+--- a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
++++ b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+@@ -103,4 +103,18 @@
+             <Feature name="adaptive-playback" />
+         </MediaCodec>
+     </Decoders>
++    <Encoders>
++        <!-- NVENC (Tegra X1) through FFmpeg h264_envideo; the component is only listed where
++             the encoder opens. Limits as measured on the tablet: sizes 128x96 to 3840x2160,
++             rate within 2.4 % of the target in VBR and CBR, at most 18 fps at 3840x2160. -->
++        <MediaCodec name="c2.ffmpeg.h264.encoder"   type="video/avc">
++            <Limit name="size" min="128x96" max="3840x2160" />
++            <Limit name="alignment" value="2x2" />
++            <Limit name="block-size" value="16x16" />
++            <Limit name="blocks-per-second" range="1-583200" />
++            <Limit name="bitrate" range="1-20000000" />
++            <Limit name="quality" range="0-100" default="80" />
++            <Feature name="bitrate-modes" value="VBR,CBR,CQ" />
++        </MediaCodec>
++    </Encoders>
+ </MediaCodecs>

@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Tue, 8 Dec 2026 10:00:00 +0100
+Subject: [PATCH] mainline/common: media-c2-hal_ffmpeg: Add the VP8 encoder
+
+List c2.ffmpeg.vp8.encoder, the Tegra X1's NVENC through FFmpeg's
+vp8_envideo, in the FFmpeg Codec2 service's codec list. The performance
+points are what one encoder session sustained on the device through the
+CPU input path: 122 fps at 640x360, 58 fps at 1280x720, 29.7 fps at
+1920x1080. VBR and CBR stay within 3 % of the target; constant quality
+is not declared.
+
+Change-Id: Ie7a1ddfc532810da045b452e64bfeebddbc06e61
+---
+ .../media_codecs_ffmpeg_c2.xml                    | 15 +++++++++++++++
+ 1 file changed, 15 insertions(+)
+
+diff --git a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+index 2c905be..bd1d3d9 100644
+--- a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
++++ b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+@@ -118,5 +118,20 @@
+             <Limit name="performance-point-1920x1080" value="30" />
+             <Feature name="bitrate-modes" value="VBR,CBR,CQ" />
+         </MediaCodec>
++        <!-- NVENC VP8 (Tegra X1) through FFmpeg vp8_envideo. Measured on the tablet (lambdas 32):
++             640x360 122 fps, 1280x720 58 fps, 1920x1080 29.7 fps through the CPU input path;
++             rate within 3 % of the target in VBR and CBR. Constant quality is not declared.
++             blocks-per-second: 1920x1088 at 29 fps (8160 macroblocks x 29). -->
++        <MediaCodec name="c2.ffmpeg.vp8.encoder"    type="video/x-vnd.on2.vp8">
++            <Limit name="size" min="128x96" max="1920x1088" />
++            <Limit name="alignment" value="2x2" />
++            <Limit name="block-size" value="16x16" />
++            <Limit name="blocks-per-second" range="1-236640" />
++            <Limit name="bitrate" range="4096-20000000" />
++            <Limit name="performance-point-640x360" value="60" />
++            <Limit name="performance-point-1280x720" value="30" />
++            <Limit name="performance-point-1920x1080" value="24" />
++            <Feature name="bitrate-modes" value="VBR,CBR" />
++        </MediaCodec>
+     </Encoders>
+ </MediaCodecs>

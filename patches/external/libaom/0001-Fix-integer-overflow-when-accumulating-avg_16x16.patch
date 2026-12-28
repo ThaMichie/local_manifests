@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Wan-Teh Chang <wtc@google.com>
+Date: Sat, 17 Oct 2026 07:55:30 -0700
+Subject: [PATCH] Fix integer overflow when accumulating avg_16x16
+
+Fix the following UBSan error by declaring the avg_16x16 array as
+int64_t instead of int:
+
+aom/av1/encoder/var_based_part.c:1180:42: runtime error:
+signed integer overflow: 1538995776 + 789353984 cannot be represented in
+type 'int'
+
+Fix the following UBSan error by performing the multiplication in
+int64_t instead of uint32_t:
+
+av1/encoder/var_based_part.c:111:17: runtime error:
+unsigned integer overflow: 256 * 43468404 cannot be represented in type
+'uint32_t' (aka 'unsigned int')
+
+I only fixed the symptom. I did not look into whether there was a deeper
+problem.
+
+Tested: test_libaom --gtest_filter=EncodeAPI.Avg16x16IntegerOverflow
+
+Bug: oss-fuzz:572842743
+Change-Id: Iae452cc0ec5bf3f06b298ccbe839b8be5e8d6a3b
+(cherry picked from commit d81c970e4d89a8a0935902b86f787a88619906f2)
+[ThaMichie: dropped the test-only test/encode_api_test.cc hunks]
+(cherry picked from commit e803b78e948518d6a51c6da7bf00a73a366ef205)
+---
+ av1/encoder/var_based_part.c | 14 +++++++-------
+ 1 file changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/av1/encoder/var_based_part.c b/av1/encoder/var_based_part.c
+index 302772672..99d4b6736 100644
+--- a/av1/encoder/var_based_part.c
++++ b/av1/encoder/var_based_part.c
+@@ -107,11 +107,11 @@ static inline void fill_variance(uint32_t s2, int32_t s, int c, VPartVar *v) {
+ }
+ 
+ static inline void get_variance(VPartVar *v) {
+-  v->variance =
+-      (int)(256 * (v->sum_square_error -
+-                   (uint32_t)(((int64_t)v->sum_error * v->sum_error) >>
+-                              v->log2_count)) >>
+-            v->log2_count);
++  const uint32_t square_sum_error =
++      (uint32_t)(((int64_t)v->sum_error * v->sum_error) >> v->log2_count);
++  const int64_t variance =
++      (int64_t)256 * (v->sum_square_error - square_sum_error) >> v->log2_count;
++  v->variance = (int)variance;
+ }
+ 
+ static inline void sum_2_variances(const VPartVar *a, const VPartVar *b,
+@@ -1100,7 +1100,7 @@ static inline void chroma_check(AV1_COMP *cpi, MACROBLOCK *x, BLOCK_SIZE bsize,
+ 
+ static void fill_variance_tree_leaves(
+     AV1_COMP *cpi, MACROBLOCK *x, VP128x128 *vt, PART_EVAL_STATUS *force_split,
+-    int avg_16x16[][4], int maxvar_16x16[][4], int minvar_16x16[][4],
++    int64_t avg_16x16[][4], int maxvar_16x16[][4], int minvar_16x16[][4],
+     int64_t *thresholds, const uint8_t *src_buf, int src_stride,
+     const uint8_t *dst_buf, int dst_stride, bool is_key_frame,
+     const bool is_small_sb) {
+@@ -1610,7 +1610,7 @@ int av1_choose_var_based_partitioning(AV1_COMP *cpi, const TileInfo *const tile,
+   int var_64x64;
+   int min_var_64x64 = INT_MAX;
+   int max_var_64x64 = 0;
+-  int avg_16x16[4][4];
++  int64_t avg_16x16[4][4];
+   int maxvar_16x16[4][4];
+   int minvar_16x16[4][4];
+   const uint8_t *src_buf;

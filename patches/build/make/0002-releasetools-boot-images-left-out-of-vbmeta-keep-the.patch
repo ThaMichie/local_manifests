@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:18:53 +0100
+Subject: [PATCH] releasetools: boot images left out of vbmeta keep the plain
+ size check
+
+With BOARD_AVB_VBMETA_SKIP_BOOT_IMAGES := true the boot and recovery images
+are not AVB images and carry no footer, so they are not padded to their
+partition size. CheckSize still demanded that exact size whenever
+avb_enable is set, and the full OTA stopped ("Mismatching image size for
+recovery"). They now take the non-AVB check (below 99 % of the limit).
+From the tegra-x1-lineage project (lineage/apply.sh).
+
+Change-Id: I94e1b034dd5fcf064e8385b4abf60ca500519d89
+---
+ tools/releasetools/common.py | 8 +++++++-
+ 1 file changed, 7 insertions(+), 1 deletion(-)
+
+diff --git a/tools/releasetools/common.py b/tools/releasetools/common.py
+index fef646f3ae..73de034323 100644
+--- a/tools/releasetools/common.py
++++ b/tools/releasetools/common.py
+@@ -2650,7 +2650,13 @@ def CheckSize(data, target, info_dict):
+   size = len(data)
+   # target could be 'userdata' or 'cache'. They should follow the non-AVB image
+   # path.
+-  if info_dict.get("avb_enable") == "true" and target in AVB_PARTITIONS:
++  # BOARD_AVB_VBMETA_SKIP_BOOT_IMAGES: boot and recovery are not AVB images on this
++  # board (no AVB footer, so not padded to the partition size): they take the
++  # non-AVB check
++  avb_image = target in AVB_PARTITIONS and not (
++      target in ("boot", "recovery") and
++      info_dict.get("avb_vbmeta_skip_boot_images") == "true")
++  if info_dict.get("avb_enable") == "true" and avb_image:
+     if size != limit:
+       raise ExternalError(
+           "Mismatching image size for %s: expected %d actual %d" % (

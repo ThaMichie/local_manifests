@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 21:35:51 +0100
+Subject: [PATCH] taskbar: don't move the nav buttons while none of them is
+ shown
+
+With gesture navigation the taskbar's nav buttons view usually shows
+nothing (the IME switcher is hidden while no keyboard is up). The all
+apps transition still updates its in-app translation on every frame of
+the drag, and each change damages the view, so the taskbar window draws
+a frame that looks the same as the last one, in step with the launcher.
+
+Hold the translation back while nothing in the nav buttons view is
+drawn, and apply it before the next draw that shows something, or when
+the view moves between windows. Three-button navigation, where the
+buttons are always shown, keeps its per-frame behaviour.
+
+Change-Id: I2ad4e1be1789a25ea942b79f0eceb9e3e937dc76
+---
+ .../taskbar/NavbarButtonsViewController.java  | 80 +++++++++++++++++++
+ 1 file changed, 80 insertions(+)
+
+diff --git a/quickstep/src/com/android/launcher3/taskbar/NavbarButtonsViewController.java b/quickstep/src/com/android/launcher3/taskbar/NavbarButtonsViewController.java
+index c67a1486af..5b011616bd 100644
+--- a/quickstep/src/com/android/launcher3/taskbar/NavbarButtonsViewController.java
++++ b/quickstep/src/com/android/launcher3/taskbar/NavbarButtonsViewController.java
+@@ -219,6 +219,12 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
+     private final AnimatedFloat mTaskbarNavButtonTranslationYForInAppDisplay = new AnimatedFloat(
+             this::updateNavButtonTranslationY);
+     private float mLastSetNavButtonTranslationY;
++    // True while updateNavButtonTranslationY() holds back a translation because nothing in
++    // mNavButtonsView is drawn; it is applied before the next draw that shows something.
++    private boolean mNavButtonTranslationYDeferred;
++    private @Nullable ViewTreeObserver mDeferredTranslationYObserver;
++    private final ViewTreeObserver.OnPreDrawListener mDeferredTranslationYListener =
++            this::onPreDrawWhileTranslationYDeferred;
+     // Used for System UI state updates that should translate the nav button for in-app display.
+     private final AnimatedFloat mNavButtonInAppDisplayProgressForSysui = new AnimatedFloat(
+             this::updateNavButtonInAppDisplayProgressForSysui);
+@@ -930,10 +936,80 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
+ 
+         mLastSetNavButtonTranslationY = normalTranslationY
+                 + inAppDisplayAdjustmentTranslationY;
++        if (!hasShownContent(mNavButtonsView)) {
++            // Nothing in the nav buttons view is drawn (e.g. gesture navigation while the IME
++            // switcher is hidden). Moving it would still make the taskbar window draw a frame that
++            // looks the same, on every frame of an all apps drag, so wait until something shows.
++            deferNavButtonTranslationY();
++            return;
++        }
++        mNavButtonTranslationYDeferred = false;
++        removeDeferredTranslationYListener();
+         mNavButtonsView.setTranslationY(mLastSetNavButtonTranslationY);
+         notifyRecentsButtonPosition();
+     }
+ 
++    private void deferNavButtonTranslationY() {
++        mNavButtonTranslationYDeferred = true;
++        ViewTreeObserver observer = mNavButtonsView.getViewTreeObserver();
++        if (observer != mDeferredTranslationYObserver) {
++            removeDeferredTranslationYListener();
++            observer.addOnPreDrawListener(mDeferredTranslationYListener);
++            mDeferredTranslationYObserver = observer;
++        }
++    }
++
++    private void removeDeferredTranslationYListener() {
++        if (mDeferredTranslationYObserver != null) {
++            if (mDeferredTranslationYObserver.isAlive()) {
++                mDeferredTranslationYObserver.removeOnPreDrawListener(
++                        mDeferredTranslationYListener);
++            }
++            mDeferredTranslationYObserver = null;
++        }
++    }
++
++    private boolean onPreDrawWhileTranslationYDeferred() {
++        if (hasShownContent(mNavButtonsView)) {
++            applyDeferredNavButtonTranslationY();
++        }
++        return true;
++    }
++
++    /** Applies a translation that updateNavButtonTranslationY() held back. */
++    private void applyDeferredNavButtonTranslationY() {
++        if (!mNavButtonTranslationYDeferred) {
++            return;
++        }
++        mNavButtonTranslationYDeferred = false;
++        removeDeferredTranslationYListener();
++        mNavButtonsView.setTranslationY(mLastSetNavButtonTranslationY);
++        notifyRecentsButtonPosition();
++    }
++
++    /**
++     * Whether {@code view} or one of its descendants draws something: it is visible, not fully
++     * transparent, and has a background or is a view other than a {@link Space}.
++     */
++    private static boolean hasShownContent(View view) {
++        if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0f) {
++            return false;
++        }
++        if (view.getBackground() != null) {
++            return true;
++        }
++        if (view instanceof ViewGroup) {
++            ViewGroup group = (ViewGroup) view;
++            for (int i = 0; i < group.getChildCount(); i++) {
++                if (hasShownContent(group.getChildAt(i))) {
++                    return true;
++                }
++            }
++            return false;
++        }
++        return !(view instanceof Space);
++    }
++
+     /**
+      * Sets Taskbar 3-button mode icon colors based on the
+      * {@link #mTaskbarNavButtonDarkIntensity} value piped in from Framework. For certain cases
+@@ -1220,6 +1296,8 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
+         }
+ 
+         moveNavButtonsBackToTaskbarWindow();
++        mNavButtonTranslationYDeferred = false;
++        removeDeferredTranslationYListener();
+         mNavButtonContainer.removeAllViews();
+         mEndContextualContainer.removeAllViews();
+         mStartContextualContainer.removeAllViews();
+@@ -1261,6 +1339,7 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
+         WindowManager.LayoutParams windowLayoutParams = mContext.createDefaultWindowLayoutParams(
+                 TYPE_NAVIGATION_BAR_PANEL, NAV_BUTTONS_SEPARATE_WINDOW_TITLE);
+         mContext.addWindowView(mSeparateWindowParent, windowLayoutParams);
++        applyDeferredNavButtonTranslationY();
+ 
+     }
+ 
+@@ -1276,6 +1355,7 @@ public class NavbarButtonsViewController implements TaskbarControllers.LoggableT
+         mContext.removeWindowView(mSeparateWindowParent);
+         mSeparateWindowParent.removeView(mNavButtonsView);
+         mContext.getDragLayer().addView(mNavButtonsView);
++        applyDeferredNavButtonTranslationY();
+     }
+ 
+     private void onComputeInsetsForSeparateWindow(ViewTreeObserver.InternalInsetsInfo insetsInfo) {

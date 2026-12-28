@@ -1,22 +1,16 @@
 # Local manifest for the Google Pixel C (dragon)
 
-The forks and the device tree for building LineageOS 24.0 for the Pixel C. Every
-project is pinned to a reviewed commit (`revision`); `upstream` names the branch it
-follows, `dest-branch` LineageOS's branch for `repo upload`.
+The sources of Beta 2 (build 34) of LineageOS 24.0 for the Pixel C. Every project in `dragon.xml` is
+pinned to a reviewed commit (`revision`); `upstream` names the branch it follows, `dest-branch`
+LineageOS's branch for `repo upload`. The changes to shared repositories that have no fork here
+are patch files in [`patches/`](patches/README.md), which also says how to build and what is
+missing. [`firmware/sc7entry`](firmware/sc7entry/README.md) holds the source of this project's own
+program for deep sleep (`tegra_sc7_entry.fw`, GPL-2.0).
 
-```
-repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs
-git clone https://github.com/ThaMichie/local_manifests -b lineage-24.0 .repo/local_manifests
-repo sync
-source build/envsetup.sh && breakfast dragon && mka bacon
-```
-
-`breakfast` fetches the remaining dependencies (roomservice skips the paths this
-manifest names). Proprietary files: `device/google/dragon/extract-files.py` with
-Google's ryu-opm8.190605.005 factory image.
-
-Developed in the tegra-x1-lineage project, whose work repository is not public:
-everything a build needs is in the repositories this manifest pins.
+Beta 2 was built as the product `lineage_foster_tab`. The separate Pixel C projects
+([android_device_google_dragon](https://github.com/ThaMichie/android_device_google_dragon) and
+[proprietary_vendor_google_dragon](https://github.com/ThaMichie/proprietary_vendor_google_dragon))
+are an older state and not part of this release.
 
 ## Bases
 

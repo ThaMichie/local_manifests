@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 15:44:30 +0100
+Subject: [PATCH] camera: aidl: Free the handles importRequest() makes
+
+importRequestImpl() turns each buffer and acquire fence of a capture
+request into a native_handle_t with makeFromAidl(), which allocates a
+handle sharing the request's FDs. importBuffer() and importFence()
+keep their own copies (an imported buffer, a dup of the fence), and
+nothing freed these handles: up to two leaked allocations per buffer
+per request, for as long as the camera streams.
+
+Free them (without closing the FDs, which the request owns) when
+importRequestImpl() returns.
+
+Verified: Pixel C, a LineageOS 24 build 22 install, kernel 6.18.66,
+  enforcing, 2026-12-09: the camera provider and
+  camera.device-impl.lineage.so with 0001-0003 in place of the installed
+  ones (RAM only), the camera app opened and closed 4 times; provider
+  scudo primary RSS over 60 s of preview: stock +100 kB, patched +0 kB
+  (small; no crash or FD error either way).
+Change-Id: I2afa8f2485ed3e0a497359b9a7664a735164117b
+---
+ camera/aidl/device/CameraDeviceSession.cpp | 22 +++++++++++++++++-----
+ 1 file changed, 17 insertions(+), 5 deletions(-)
+
+diff --git a/camera/aidl/device/CameraDeviceSession.cpp b/camera/aidl/device/CameraDeviceSession.cpp
+index 79cca14..9c32fa7 100644
+--- a/camera/aidl/device/CameraDeviceSession.cpp
++++ b/camera/aidl/device/CameraDeviceSession.cpp
+@@ -341,14 +341,26 @@ Status CameraDeviceSession::importRequestImpl(const CaptureRequest& request,
+     allFences.resize(numBufs);
+     std::vector<int32_t> streamIds(numBufs);
+ 
++    // makeFromAidl() allocates a native_handle_t that shares the request's FDs. importBuffer()
++    // and importFence() keep their own copies, so free these (without closing) on return.
++    auto deleteHandle = [](native_handle_t* h) { native_handle_delete(h); };
++    std::vector<std::unique_ptr<native_handle_t, decltype(deleteHandle)>> tmpHandles;
++    auto fromAidl = [&](const auto& aidlHandle) -> native_handle_t* {
++        native_handle_t* h = ::android::makeFromAidl(aidlHandle);
++        if (h != nullptr) {
++            tmpHandles.emplace_back(h, deleteHandle);
++        }
++        return h;
++    };
++
+     for (size_t i = 0; i < numOutputBufs; i++) {
+-        allBufs[i] = ::android::makeFromAidl(request.outputBuffers[i].buffer);
++        allBufs[i] = fromAidl(request.outputBuffers[i].buffer);
+         allBufIds[i] = request.outputBuffers[i].bufferId;
+         allBufPtrs[i] = &allBufs[i];
+         streamIds[i] = request.outputBuffers[i].streamId;
+     }
+     if (hasInputBuf) {
+-        allBufs[numOutputBufs] = ::android::makeFromAidl(request.inputBuffer.buffer);
++        allBufs[numOutputBufs] = fromAidl(request.inputBuffer.buffer);
+         allBufIds[numOutputBufs] = request.inputBuffer.bufferId;
+         allBufPtrs[numOutputBufs] = &allBufs[numOutputBufs];
+         streamIds[numOutputBufs] = request.inputBuffer.streamId;
+@@ -367,8 +379,8 @@ Status CameraDeviceSession::importRequestImpl(const CaptureRequest& request,
+ 
+     // All buffers are imported. Now validate output buffer acquire fences
+     for (size_t i = 0; i < numOutputBufs; i++) {
+-        if (!sHandleImporter.importFence(
+-                    ::android::makeFromAidl(request.outputBuffers[i].acquireFence), allFences[i])) {
++        if (!sHandleImporter.importFence(fromAidl(request.outputBuffers[i].acquireFence),
++                                         allFences[i])) {
+             ALOGE("%s: output buffer %zu acquire fence is invalid", __FUNCTION__, i);
+             cleanupInflightFences(allFences, i);
+             return Status::INTERNAL_ERROR;
+@@ -377,7 +389,7 @@ Status CameraDeviceSession::importRequestImpl(const CaptureRequest& request,
+ 
+     // Validate input buffer acquire fences
+     if (hasInputBuf) {
+-        if (!sHandleImporter.importFence(::android::makeFromAidl(request.inputBuffer.acquireFence),
++        if (!sHandleImporter.importFence(fromAidl(request.inputBuffer.acquireFence),
+                                          allFences[numOutputBufs])) {
+             ALOGE("%s: input buffer acquire fence is invalid", __FUNCTION__);
+             cleanupInflightFences(allFences, numOutputBufs);

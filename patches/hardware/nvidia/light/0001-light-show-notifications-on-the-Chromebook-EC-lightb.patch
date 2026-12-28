@@ -1,0 +1,253 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sat, 12 Dec 2026 08:19:52 +0100
+Subject: [PATCH] light: show notifications on the Chromebook EC lightbar
+
+The Pixel C has a four-segment RGB lightbar driven by its Chromebook EC
+(cros_ec_lightbar, /sys/class/chromeos/cros_ec/lightbar). The HAL only
+knew the Shield's LEDs, so the lightbar showed the EC's own sequences
+and nothing from Android.
+
+Declare a NOTIFICATIONS and an ATTENTION light when the lightbar is
+present. While one is lit (attention first), stop the EC's sequence and
+set all segments to its colour, flashing it for TIMED states; take
+userspace_control so that the kernel does not send the EC its suspend
+and resume sequences over the colour. When none is lit, restart the
+EC's sequence (RUN) and give suspend control back. A dedicated thread
+does the writes, as each EC command waits for the driver's rate limit.
+
+Verified: build: android.hardware.light-service-nvidia arm64 and
+  selinux_policy with the device rules, no new warnings (2026-12-12).
+  Pixel C, build 25 (2026-12-12): through the HAL, a notification lit
+  the bar (sequence STOP, userspace_control 1), a flashing attention
+  light took over and handed back to the notification, and clearing
+  both gave the EC its sequence back (S0, userspace_control 0); the
+  bar stayed lit across s2idle and deep suspend/resume; no denials,
+  HAL process unchanged
+Change-Id: Ieb07c3cd022e1fbe43aeae0b054f4eb1a0fc0402
+---
+ Light-aidl.cpp | 131 +++++++++++++++++++++++++++++++++++++++++++++++++
+ Light-aidl.h   |  23 +++++++++
+ 2 files changed, 154 insertions(+)
+
+diff --git a/Light-aidl.cpp b/Light-aidl.cpp
+index 0d0c488..562f35d 100644
+--- a/Light-aidl.cpp
++++ b/Light-aidl.cpp
+@@ -20,7 +20,9 @@
+ 
+ #include <log/log.h>
+ 
++#include <chrono>
+ #include <filesystem>
++#include <string>
+ 
+ #define BACKLIGHT_DIR             "/sys/class/backlight"
+ #define BACKLIGHT_NODE            "brightness"
+@@ -32,6 +34,10 @@
+ #define NVSHIELDLED_POWER_STATE   "state"
+ #define NVSHIELDLED_BUTTONS_NODE  "brightness2"
+ #define NVSHIELDLED_BUTTONS_STATE "state2"
++// Chromebook EC lightbar (Pixel C): cros_ec_lightbar's sysfs group on the EC's class device
++#define CROS_EC_LIGHTBAR_DIR      "/sys/class/chromeos/cros_ec/lightbar"
++// led_rgb takes "LED R G B"; LED 4 sets all four segments at once
++#define CROS_EC_LIGHTBAR_ALL_LEDS 4
+ 
+ namespace aidl {
+ namespace android {
+@@ -46,6 +52,23 @@ static inline uint32_t rgbToBrightness(const HwLightState& state) {
+             (29 * (color & 0xff))) >> 8;
+ }
+ 
++static bool writeNode(const std::string& path, const std::string& value) {
++    std::ofstream node(path);
++    node << value << std::endl;
++    if (!node) {
++        ALOGE("Failed to write \"%s\" to %s", value.c_str(), path.c_str());
++        return false;
++    }
++    return true;
++}
++
++static std::string readNode(const std::string& path) {
++    std::ifstream node(path);
++    std::string value;
++    node >> value;
++    return value;
++}
++
+ Light::Light() {
+     auto backlightFn(std::bind(&Light::setBacklight,    this, std::placeholders::_1));
+     auto buttonsFn  (std::bind(&Light::setButtonsLight, this, std::placeholders::_1));
+@@ -88,6 +111,33 @@ Light::Light() {
+         mPowerLed >> mLedBrightness;
+     else
+         mLedBrightness = 0;
++
++    if (std::filesystem::exists(CROS_EC_LIGHTBAR_DIR "/led_rgb")) {
++        ALOGI("Found EC lightbar");
++        mEcLightbarDir = CROS_EC_LIGHTBAR_DIR;
++        // The EC keeps its own sequences (boot, charge, suspend); the lightbar shows
++        // notification and attention colours on top of them while one is lit.
++        for (auto type : {LightType::NOTIFICATIONS, LightType::ATTENTION}) {
++            auto fn = [this, type](const HwLightState& state) { setEcLightbar(type, state); };
++            struct LightData lightbarData = {{.id = id, .ordinal = 0, .type = type}, fn};
++            mLights.emplace(std::make_pair(id, lightbarData));
++            id++;
++        }
++        // A previous instance may have died holding the lightbar
++        mEcLightbarHeld = readNode(mEcLightbarDir + "/userspace_control") == "1";
++        mEcLightbarThread = std::thread(&Light::ecLightbarLoop, this);
++    }
++}
++
++Light::~Light() {
++    if (mEcLightbarThread.joinable()) {
++        {
++            std::lock_guard<std::mutex> lock(mEcLightbarLock);
++            mEcLightbarExit = true;
++        }
++        mEcLightbarCv.notify_all();
++        mEcLightbarThread.join();
++    }
+ }
+ 
+ ndk::ScopedAStatus Light::setLightState(int32_t in_id, const HwLightState& in_state) {
+@@ -132,6 +182,87 @@ void Light::setButtonsLight(const HwLightState& state) {
+         mButtonLeds << mLedBrightness << std::endl;
+ }
+ 
++void Light::setEcLightbar(LightType type, const HwLightState& state) {
++    {
++        std::lock_guard<std::mutex> lock(mEcLightbarLock);
++
++        mEcLightbarStates[type] = state;
++
++        // Attention before notifications; nothing lit gives the lightbar back to the EC
++        mEcLightbarShown = HwLightState{};
++        for (auto t : {LightType::ATTENTION, LightType::NOTIFICATIONS}) {
++            auto it = mEcLightbarStates.find(t);
++            if (it != mEcLightbarStates.end() && (it->second.color & 0x00ffffff)) {
++                mEcLightbarShown = it->second;
++                break;
++            }
++        }
++        mEcLightbarGen++;
++    }
++    mEcLightbarCv.notify_all();
++}
++
++void Light::ecLightbarShow(uint32_t color) {
++    if (!mEcLightbarHeld) {
++        // userspace_control keeps the kernel from sending the EC its suspend and resume
++        // sequences, which would replace the colour while the tablet sleeps; STOP ends
++        // the EC's own sequence so that it does not draw over the colour.
++        writeNode(mEcLightbarDir + "/userspace_control", "1");
++        writeNode(mEcLightbarDir + "/sequence", "STOP");
++        mEcLightbarHeld = true;
++    }
++    writeNode(mEcLightbarDir + "/led_rgb",
++              std::to_string(CROS_EC_LIGHTBAR_ALL_LEDS) + " " +
++              std::to_string((color >> 16) & 0xff) + " " +
++              std::to_string((color >> 8) & 0xff) + " " +
++              std::to_string(color & 0xff));
++}
++
++void Light::ecLightbarRelease() {
++    // RUN restarts the EC's own sequence for its current state (S0, charging, ...)
++    writeNode(mEcLightbarDir + "/sequence", "RUN");
++    writeNode(mEcLightbarDir + "/userspace_control", "0");
++    mEcLightbarHeld = false;
++}
++
++void Light::ecLightbarLoop() {
++    std::unique_lock<std::mutex> lock(mEcLightbarLock);
++
++    while (!mEcLightbarExit) {
++        const uint64_t gen = mEcLightbarGen;
++        const HwLightState state = mEcLightbarShown;
++        const uint32_t color = state.color & 0x00ffffff;
++        const bool blink = color && state.flashMode == FlashMode::TIMED &&
++                           state.flashOnMs > 0 && state.flashOffMs > 0;
++        auto changed = [this, gen] { return mEcLightbarExit || mEcLightbarGen != gen; };
++
++        // The sysfs writes wait for the EC (and the driver's rate limit): not under the lock
++        lock.unlock();
++        if (color)
++            ecLightbarShow(color);
++        else if (mEcLightbarHeld)
++            ecLightbarRelease();
++        lock.lock();
++
++        if (!blink) {
++            mEcLightbarCv.wait(lock, changed);
++            continue;
++        }
++
++        // TIMED flashing: on for flashOnMs, off for flashOffMs, until the state changes
++        if (mEcLightbarCv.wait_for(lock, std::chrono::milliseconds(state.flashOnMs), changed))
++            continue;
++        lock.unlock();
++        ecLightbarShow(0);
++        lock.lock();
++        mEcLightbarCv.wait_for(lock, std::chrono::milliseconds(state.flashOffMs), changed);
++    }
++
++    lock.unlock();
++    if (mEcLightbarHeld)
++        ecLightbarRelease();
++}
++
+ }  // namespace nvidia
+ }  // namespace impl
+ }  // namespace light
+diff --git a/Light-aidl.h b/Light-aidl.h
+index 45c2e53..cf2c31e 100644
+--- a/Light-aidl.h
++++ b/Light-aidl.h
+@@ -19,8 +19,11 @@
+ 
+ #include <aidl/android/hardware/light/BnLights.h>
+ 
++#include <condition_variable>
+ #include <fstream>
++#include <map>
+ #include <mutex>
++#include <thread>
+ #include <unordered_map>
+ 
+ namespace aidl {
+@@ -33,6 +36,7 @@ namespace nvidia {
+ struct Light : public BnLights {
+ public:
+     Light();
++    ~Light();
+ 
+     ndk::ScopedAStatus setLightState(int32_t in_id, const HwLightState& in_state)  override;
+     ndk::ScopedAStatus getLights(std::vector<HwLight>* _aidl_return)  override;
+@@ -41,6 +45,25 @@ private:
+     void setBacklight(const HwLightState& state);
+     void setButtonsLight(const HwLightState& state);
+ 
++    // Chromebook EC lightbar (cros_ec_lightbar): notification and attention light
++    void setEcLightbar(LightType type, const HwLightState& state);
++    void ecLightbarLoop();
++    void ecLightbarShow(uint32_t color);
++    void ecLightbarRelease();
++
++    std::string mEcLightbarDir;
++    // Requested state per light type; the highest-priority lit one is shown
++    std::map<LightType, HwLightState> mEcLightbarStates;
++    // What the lightbar thread shows; changed under mEcLightbarLock, then mEcLightbarCv
++    // notified. Only the thread writes the lightbar (each EC command can take tens of ms).
++    HwLightState mEcLightbarShown;
++    bool mEcLightbarHeld = false;  // thread only
++    bool mEcLightbarExit = false;
++    uint64_t mEcLightbarGen = 0;
++    std::mutex mEcLightbarLock;
++    std::condition_variable mEcLightbarCv;
++    std::thread mEcLightbarThread;
++
+     std::ofstream mBacklight;
+     std::fstream mPowerLed;
+     std::ofstream mPowerLedState;

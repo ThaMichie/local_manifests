@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 10:31:00 +0100
+Subject: [PATCH] mainline/common: media-c2-hal_ffmpeg: Declare upright H.264
+ sizes
+
+The H.264 encoder now takes pictures up to 3840 high. Declare it, with
+the number of 16x16 blocks of 3840x2160 as the limit, so that an upright
+screen (1800x2560) can be recorded in its own size.
+
+Change-Id: I7d2e94c1a6b35f08e4c9d17b62a0f58e3b4d9c61
+---
+ optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+index 6004814..9a4a831 100644
+--- a/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
++++ b/optional/media-c2-hal_ffmpeg/media_codecs_ffmpeg_c2.xml
+@@ -106,9 +106,11 @@
+     <Encoders>
+         <!-- NVENC (Tegra X1) through FFmpeg h264_envideo; the component is only listed where
+              the encoder opens. Limits as measured on the tablet: sizes 128x96 to 3840x2160,
+-             rate within 2.4 % of the target in VBR and CBR, at most 18 fps at 3840x2160. -->
++             rate within 2.4 % of the target in VBR and CBR, at most 18 fps at 3840x2160.
++             Pictures may be upright (an upright screen is 1800x2560), with no more blocks. -->
+         <MediaCodec name="c2.ffmpeg.h264.encoder"   type="video/avc">
+-            <Limit name="size" min="128x96" max="3840x2160" />
++            <Limit name="size" min="128x96" max="3840x3840" />
++            <Limit name="block-count" range="1-32400" />
+             <Limit name="alignment" value="2x2" />
+             <Limit name="block-size" value="16x16" />
+             <Limit name="blocks-per-second" range="1-583200" />

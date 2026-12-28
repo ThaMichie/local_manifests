@@ -1,0 +1,88 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 15:45:01 +0100
+Subject: [PATCH] camera: aidl: provider: Survive a failed initialization
+
+When initialize() fails (no HAL module, or a camera whose info query
+fails), it drops mModule, but the service still registers and the
+camera service calls in. notifyDeviceStateChange() then dereferenced
+the null module: the provider crashed on every start, and init
+restarted it every few seconds. On a Pixel C whose back camera did not
+enumerate, libcamera reported one camera but had no id 0, and the
+provider crash-looped until the next reboot.
+
+After a failed initialization, report no camera: clear the lists that
+initialize() may have filled before failing, and check the module in
+notifyDeviceStateChange(), getCameraDeviceInterface() and the HAL's
+device status callback.
+
+Verified: Pixel C, a LineageOS 24 build 22 install, kernel 6.18.66,
+  enforcing, 2026-12-09: the camera provider and
+  camera.device-impl.lineage.so with 0001-0003 in place of the installed
+  ones (RAM only), the camera app opened and closed 4 times; with the
+  back sensor's I2C driver unbound the patched provider logs the init
+  failure, stays up (same pid after 20 s), reports 0 cameras, no
+  SIGSEGV.
+Change-Id: Iede788d1135fcc913739d94c42a1ca1c3964c467
+---
+ camera/aidl/provider/CameraProvider.cpp | 26 +++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/camera/aidl/provider/CameraProvider.cpp b/camera/aidl/provider/CameraProvider.cpp
+index 68b6ee6..10d5205 100644
+--- a/camera/aidl/provider/CameraProvider.cpp
++++ b/camera/aidl/provider/CameraProvider.cpp
+@@ -99,6 +99,13 @@ void CameraProvider::sCameraDeviceStatusChange(const struct camera_module_callba
+     }
+ 
+     Mutex::Autolock _l(cp->mCbLock);
++    if (cp->mModule == nullptr) {
++        // Initialization failed: the HAL keeps the callbacks, but no camera can be added
++        ALOGW("%s: camera %d status %d ignored, no camera HAL module", __FUNCTION__, camera_id,
++              new_status);
++        return;
++    }
++
+     std::string cameraIdStr = std::to_string(camera_id);
+     cp->mCameraStatusMap[cameraIdStr] = (camera_device_status_t)new_status;
+ 
+@@ -159,6 +166,15 @@ std::string CameraProvider::getAidlDeviceName(std::string cameraId) {
+ CameraProvider::CameraProvider()
+     : camera_module_callbacks_t({sCameraDeviceStatusChange, sTorchModeStatusChange}) {
+     mInitFailed = initialize();
++    if (mInitFailed) {
++        // initialize() may fail after adding some cameras: report none, as the module is gone.
++        ALOGE("%s: camera HAL initialization failed, no camera will be available", __FUNCTION__);
++        mModule.clear();
++        mCameraStatusMap.clear();
++        mLegacyCameras.clear();
++        mCameraIds.clear();
++        mCameraDeviceNames.clear();
++    }
+ }
+ 
+ CameraProvider::~CameraProvider() {}
+@@ -437,6 +453,12 @@ ndk::ScopedAStatus CameraProvider::getCameraDeviceInterface(
+         return fromStatus(status);
+     }
+ 
++    if (mModule == nullptr) {
++        ALOGE("%s: no camera HAL module", __FUNCTION__);
++        *_aidl_return = nullptr;
++        return fromStatus(Status::INTERNAL_ERROR);
++    }
++
+     ALOGV("Constructing camera device");
+     std::shared_ptr<CameraDevice> deviceImpl =
+             ndk::SharedRefBase::make<CameraDevice>(mModule, cameraId, mCameraDeviceNames);
+@@ -459,6 +481,10 @@ ndk::ScopedAStatus CameraProvider::getCameraDeviceInterface(
+ ndk::ScopedAStatus CameraProvider::notifyDeviceStateChange(int64_t newState) {
+     ALOGD("%s: New device state: 0x%" PRIx64, __FUNCTION__, newState);
+     uint64_t state = static_cast<uint64_t>(newState);
++    if (mModule == nullptr) {
++        // Initialization failed: no camera to notify
++        return fromStatus(Status::OK);
++    }
+     mModule->notifyDeviceStateChange(state);
+     return fromStatus(Status::OK);
+ }

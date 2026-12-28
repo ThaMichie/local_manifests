@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:18:53 +0100
+Subject: [PATCH] shield-common: tab: no Shield TV input files
+
+shield.mk installs every .kl and .idc in shield-common for every foster
+product. The Pixel C keeps the Shield controller and remote maps
+(Vendor_0955_*), which are accessories it can use, but not
+gpio_ir_recv.idc (Shield TV IR receiver), virtual-remote.idc (SHIELD TV
+app remote) or tegra-kbc.kl (Tegra keyboard controller; the Pixel C's
+keys are gpio-keys). Move those three to *_tv modules installed for the
+TV product only.
+From the tegra-x1-lineage project.
+
+Change-Id: I4010ca1f4a9da9249160f2ec14b61fbffbcab68d
+---
+ idc/Android.bp       | 12 +++++++++++-
+ keylayout/Android.bp |  9 ++++++++-
+ shield.mk            |  5 +++++
+ 3 files changed, 24 insertions(+), 2 deletions(-)
+
+diff --git a/idc/Android.bp b/idc/Android.bp
+index 9f84641..b246548 100644
+--- a/idc/Android.bp
++++ b/idc/Android.bp
+@@ -16,6 +16,16 @@
+ 
+ prebuilt_usr_idc {
+     name: "idc_data_shield",
+-    srcs: ["*.idc"],
++    srcs: ["Vendor_0955_*.idc"],
++    soc_specific: true,
++}
++
++// Shield TV only (shield.mk): IR receiver and the SHIELD TV app remote
++prebuilt_usr_idc {
++    name: "idc_data_shield_tv",
++    srcs: [
++        "gpio_ir_recv.idc",
++        "virtual-remote.idc",
++    ],
+     soc_specific: true,
+ }
+diff --git a/keylayout/Android.bp b/keylayout/Android.bp
+index b158253..e47e2af 100644
+--- a/keylayout/Android.bp
++++ b/keylayout/Android.bp
+@@ -16,6 +16,13 @@
+ 
+ prebuilt_usr_keylayout {
+     name: "keylayout_data_shield",
+-    srcs: ["*.kl"],
++    srcs: ["Vendor_0955_*.kl"],
++    soc_specific: true,
++}
++
++// Shield TV only (shield.mk): the Tegra keyboard controller
++prebuilt_usr_keylayout {
++    name: "keylayout_data_shield_tv",
++    srcs: ["tegra-kbc.kl"],
+     soc_specific: true,
+ }
+diff --git a/shield.mk b/shield.mk
+index d81c3e5..51c0f03 100644
+--- a/shield.mk
++++ b/shield.mk
+@@ -28,6 +28,11 @@ PRODUCT_PACKAGES += \
+ # Key layouts
+ PRODUCT_PACKAGES += \
+     keylayout_data_shield
++ifeq ($(filter %_tab,$(TARGET_PRODUCT)),)
++PRODUCT_PACKAGES += \
++    idc_data_shield_tv \
++    keylayout_data_shield_tv
++endif
+ 
+ # Shield Specific Permission files
+ ifeq ($(filter %_tab,$(TARGET_PRODUCT)),)

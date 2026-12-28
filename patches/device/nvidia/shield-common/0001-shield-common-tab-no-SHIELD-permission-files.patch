@@ -1,0 +1,30 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ThaMichie <2065156+ThaMichie@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 07:18:53 +0100
+Subject: [PATCH] shield-common: tab: no SHIELD permission files
+
+shield.mk installs com.nvidia.shield.xml, which declares
+com.nvidia.feature.shield, and com.nvidia.shieldnext.xml (NVIDIA app
+permissions mapped to SHIELD groups) for every foster product. The Pixel C
+is not a SHIELD and has none of NVIDIA's SHIELD apps; a declared feature
+must exist (CDD 7/C-0-7). Keep both for the TV product only.
+From the tegra-x1-lineage project.
+
+Change-Id: I18ec02b379e5f2f3783c3736f7457f73bb646cc3
+---
+ shield.mk | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/shield.mk b/shield.mk
+index 0b20c1a..d81c3e5 100644
+--- a/shield.mk
++++ b/shield.mk
+@@ -30,6 +30,8 @@ PRODUCT_PACKAGES += \
+     keylayout_data_shield
+ 
+ # Shield Specific Permission files
++ifeq ($(filter %_tab,$(TARGET_PRODUCT)),)
+ PRODUCT_PACKAGES += \
+     com.nvidia.shield.xml \
+     com.nvidia.shieldnext.xml
++endif
