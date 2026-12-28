@@ -11,12 +11,6 @@
 <manifest>
   <remote name="dragon" fetch="https://github.com/ThaMichie" />
 
-  <!-- The device -->
-  <project path="device/google/dragon" name="android_device_google_dragon" remote="dragon"
-           revision="a642b90c7c54b7dd946634d1e4f8d7a16a2382ea" upstream="lineage-24.0" />
-  <project path="vendor/google/dragon" name="proprietary_vendor_google_dragon" remote="dragon"
-           revision="227d4b38da648383c99167906c0a0796c8ed4b65" upstream="lineage-24.0" />
-
   <!-- Forks of LineageOS repositories, with the Pixel C changes -->
   <project path="kernel/platform/kernel-6.18/vendor/nvidia/kernel" name="android_kernel_nvidia_kernel" remote="dragon"
            revision="90a57643d6e708c66409603e5729ab0a2b0509e4" upstream="lineage-24.0_6.18-dragon" dest-branch="lineage-24.0_6.18" />
