@@ -39,7 +39,7 @@
   <project path="external/ffmpeg_codec2" name="android_external_ffmpeg_codec2" remote="dragon"
            revision="bab677553ee35ad1296c87b7d5d146bd2db9d5fd" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
   <project path="external/ffmpeg" name="android_external_ffmpeg" remote="dragon"
-           revision="464a9806ee1ca952375d42aead0d802538f2aa13" upstream="lineage-24.0-dragon" dest-branch="lineage-24.0" />
+           revision="09e2b22b6e4adfafce74d354f4f48cfa5add136b" upstream="lineage-24.0-dragon-20261228" dest-branch="lineage-24.0" />
   <project path="external/envideo" name="Envideo" remote="dragon"
            revision="f4453372617821e87d368185686ed36b07f80dad" upstream="master-dragon" />
   <!-- envideo builds against NVIDIA's SDK headers (at the revision the release build used) -->
